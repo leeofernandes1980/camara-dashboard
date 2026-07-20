@@ -7,7 +7,10 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   test: {
-    environment: 'jsdom',
+    // Padrão 'node': reflete onde lib/api.ts e hooks realmente rodam no
+    // servidor (sem `window` global). Testes de componente que precisam de
+    // DOM usam `// @vitest-environment jsdom` no topo do arquivo.
+    environment: 'node',
     exclude: ['node_modules', '.next'],
   },
 })
