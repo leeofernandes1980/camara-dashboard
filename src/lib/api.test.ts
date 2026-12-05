@@ -82,8 +82,10 @@ describe('fetchDespesasDeputado (cache por ano)', () => {
     vi.unstubAllGlobals()
   })
 
+  const umaDespesa = { dados: [{ valorLiquido: 10 }], links: [] }
+
   it('usa cache longo (24h) para ano anterior ao atual', async () => {
-    const fetchMock = mockFetchOnce({ dados: [], links: [] })
+    const fetchMock = mockFetchOnce(umaDespesa)
     vi.stubGlobal('fetch', fetchMock)
 
     const anoPassado = new Date().getFullYear() - 1
@@ -94,12 +96,23 @@ describe('fetchDespesasDeputado (cache por ano)', () => {
   })
 
   it('usa cache curto (1h) para o ano corrente', async () => {
-    const fetchMock = mockFetchOnce({ dados: [], links: [] })
+    const fetchMock = mockFetchOnce(umaDespesa)
     vi.stubGlobal('fetch', fetchMock)
 
     await fetchDespesasDeputado(123, { ano: new Date().getFullYear() })
 
     const [, options] = fetchMock.mock.calls[0]
     expect(options.next).toEqual({ revalidate: 3600 })
+  })
+
+  it('confirma sem cache quando a primeira página vem vazia', async () => {
+    const vazio = { ok: true, status: 200, json: () => Promise.resolve({ dados: [], links: [] }) }
+    const fetchMock = vi.fn().mockResolvedValueOnce(vazio).mockResolvedValueOnce(vazio)
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchDespesasDeputado(123, { ano: new Date().getFullYear() })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].cache).toBe('no-store')
   })
 })
