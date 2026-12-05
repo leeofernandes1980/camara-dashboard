@@ -11,18 +11,8 @@ import { fetchDeputados, fetchDespesasDeputado } from '@/lib/api'
 import { formatarMoeda, anoAtual } from '@/lib/utils'
 import { usePaginacao } from '@/hooks/usePaginacao'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useResumoDespesas } from '@/hooks/useResumoDespesas'
 import type { Deputado, Despesa } from '@/lib/types'
-
-function agruparPorCategoria(despesas: Despesa[]) {
-  const mapa: Record<string, number> = {}
-  for (const d of despesas) {
-    mapa[d.tipoDespesa] = (mapa[d.tipoDespesa] || 0) + d.valorLiquido
-  }
-  return Object.entries(mapa)
-    .map(([categoria, total]) => ({ categoria, total }))
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 10)
-}
 
 export default function CotaPage() {
   const [busca, setBusca] = useState('')
@@ -36,6 +26,8 @@ export default function CotaPage() {
   const buscaDebounced = useDebounce(busca, 400)
   const { pagina, proximaPagina, paginaAnterior, resetar } = usePaginacao()
   const buscandoRef = useRef(false)
+  // Total e categorias do ano inteiro (todas as páginas), não só da página exibida
+  const { resumo, erro: erroResumo } = useResumoDespesas(deputadoSelecionado?.id ?? null, ano)
 
   useEffect(() => {
     if (!buscaDebounced || deputadoSelecionado) {
@@ -83,8 +75,7 @@ export default function CotaPage() {
     resetar()
   }
 
-  const gastosCategoria = agruparPorCategoria(despesas)
-  const totalGasto = despesas.reduce((acc, d) => acc + d.valorLiquido, 0)
+  const gastosCategoria = resumo?.porCategoria ?? []
 
   return (
     <div className="space-y-6">
@@ -121,8 +112,10 @@ export default function CotaPage() {
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs text-blue-600">Total no período</p>
-              <p className="text-2xl font-bold text-blue-800">{formatarMoeda(totalGasto)}</p>
+              <p className="text-xs text-blue-600">Total no ano{resumo ? ` (${resumo.quantidade} lançamentos)` : ''}</p>
+              <p className="text-2xl font-bold text-blue-800">
+                {resumo ? formatarMoeda(resumo.total) : erroResumo ? '—' : 'Calculando...'}
+              </p>
             </div>
           </div>
 
@@ -141,7 +134,7 @@ export default function CotaPage() {
           {!carregandoDespesas && !erroDespesas && despesas.length > 0 && (
             <>
               <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-gray-800 mb-4">Gastos por Categoria</h2>
+                <h2 className="text-lg font-semibold text-gray-800 mb-4">Gastos por Categoria no ano</h2>
                 <GastosChart dados={gastosCategoria} />
               </div>
 

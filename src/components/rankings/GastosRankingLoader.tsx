@@ -5,6 +5,7 @@ import { getTodosDeputados, getBatchDespesas } from '@/app/actions'
 import type { Deputado, DeputadoRanking } from '@/lib/types'
 import RankingTable, { type RankingItem } from './RankingTable'
 import { anoAtual } from '@/lib/utils'
+import { NOTA_SINAL_VALOR_LIQUIDO } from '@/lib/despesas'
 import { TrendingUp, Loader2 } from 'lucide-react'
 
 const BATCH = 20
@@ -17,6 +18,7 @@ export default function GastosRankingLoader() {
   const [ranking, setRanking] = useState<DeputadoRanking[]>([])
   const [ano, setAno] = useState(anoAtual())
   const [erro, setErro] = useState<string | null>(null)
+  const [naoCarregados, setNaoCarregados] = useState(0)
 
   async function carregar() {
     setCarregando(true)
@@ -35,6 +37,7 @@ export default function GastosRankingLoader() {
 
       let processados = 0
       const resultados: DeputadoRanking[] = []
+      let falhas = 0
 
       for (let i = 0; i < lotes.length; i += LOTES_PARALELOS) {
         const grupo = lotes.slice(i, i + LOTES_PARALELOS)
@@ -42,15 +45,20 @@ export default function GastosRankingLoader() {
           grupo.map(async (lote) => {
             const ids = lote.map((d) => d.id)
             const totais = await getBatchDespesas(ids, ano)
-            return lote.map((d) => ({ ...d, totalGasto: totais[d.id] ?? 0 }))
+            return lote.map((d) => ({ ...d, totalGasto: totais[d.id] ?? null }))
           })
         )
         for (const com of gruposResolvidos) {
-          resultados.push(...com)
+          // Falha na API não vira "gasto zero": o deputado fica fora e é contado no aviso
+          for (const d of com) {
+            if (d.totalGasto === null) falhas++
+            else resultados.push({ ...d, totalGasto: d.totalGasto })
+          }
           processados += com.length
         }
         setProgresso(processados)
       }
+      setNaoCarregados(falhas)
 
       resultados.sort((a, b) => b.totalGasto - a.totalGasto)
 
@@ -90,6 +98,12 @@ export default function GastosRankingLoader() {
         <div className="flex items-center justify-between">
           <p className="text-sm text-gray-500">
             Top 50 maiores gastos CEAP em <strong>{ano}</strong> — {ranking.length} deputados analisados
+            {naoCarregados > 0 && (
+              <span className="block text-amber-700">
+                {naoCarregados} deputado(s) ficaram fora porque a API da Câmara não respondeu — use Recarregar para tentar de novo.
+              </span>
+            )}
+            <span className="block text-xs text-gray-400">{NOTA_SINAL_VALOR_LIQUIDO}</span>
           </p>
           <button
             onClick={() => setRanking([])}
