@@ -14,7 +14,7 @@ Para escolher a regra de cálculo, a API foi comparada com a fonte oficial em ve
 - **Amostra:** todos os lançamentos de 2025 de 3 deputados (ids 204379, 220714 e 221328), obtidos pela API com todas as páginas.
 - **Casamento:** um lançamento da API corresponde a uma linha do arquivo quando o documento (`codDocumento` = `ideDocumento`) e o valor do documento (`valorDocumento` = `vlrDocumento`) são iguais.
   - Foram 1.131 lançamentos casados, de 1.226 vindos da API.
-  - Os 95 restantes não têm par único no arquivo e ficaram fora da estatística.
+  - Os 95 restantes ficaram fora da estatística: 90 passagens aéreas SIGEPA de agosto a dezembro que não estão no arquivo, e 5 notas cujo valor difere R$ 0,02 entre as fontes. Detalhes em "Cobertura do arquivo oficial" e "Exemplos".
 - **Regras avaliadas**, comparadas com o `vlrLiquido` do arquivo:
   - **Atual:** `valorLiquido` como a API envia.
   - **A:** `valorDocumento − valorGlosa`.
@@ -103,6 +103,70 @@ Outras verificações:
 - Os 388 lançamentos casados têm o mesmo valor pela regra B e no arquivo.
 
 Por isso, a referência de total do painel para o 204379 em 2025 é **R$ 569.451,02**, calculado pela API com a regra B. O arquivo anual serve para validar a regra lançamento a lançamento, mas não serve como referência de total enquanto não tiver as passagens de agosto a dezembro.
+
+## Parâmetros da coleta
+
+Todos os dados abaixo são públicos (dados abertos da Câmara). Os horários estão em UTC.
+
+**API de Dados Abertos**
+
+- **Endpoint:** `GET https://dadosabertos.camara.leg.br/api/v2/deputados/{id}/despesas?ano=2025&itens=100&pagina={n}`, com o cabeçalho `Accept: application/json`.
+- **Paginação:** segue o link `next` até ele não vir mais. Para os 3 deputados, foram 14 páginas no total.
+- **Deputados:** 204379, 220714 e 221328.
+- **Coleta registrada para os exemplos:** 2026-12-05, de 20:26:59 a 20:27:02 UTC.
+  - Os números das seções anteriores vêm de coletas no mesmo endpoint no mesmo dia.
+  - O agrupamento dos lançamentos que estão só na API foi refeito às 20:27:09 UTC, com o mesmo resultado: 90 passagens SIGEPA.
+
+**Arquivo anual da cota parlamentar**
+
+- **Endereço:** `https://www.camara.leg.br/cotas/Ano-2025.csv.zip`
+- **Download:** em 2026-12-05 às 19:33:13 UTC; 6.933.655 bytes.
+- **SHA-256:** `39d638c29ea7c31b91d068cdc4042cc79995d7f6491ba2776227f814fa4fa60e`
+- **Conteúdo:** um único arquivo, `Ano-2025.csv` (75.180.604 bytes), com data interna de 2026-12-05 03:36.
+- **Versão no servidor:** o `Last-Modified` era `Sat, 05 Dec 2026 06:36:40 GMT`. Conferido de novo às 20:26:46 UTC, o servidor tinha o mesmo `Last-Modified` e o mesmo tamanho.
+- **Campos usados:** `ideCadastro` (id do deputado na API), `ideDocumento` (`codDocumento` na API), `txtNumero` (`numDocumento` na API), `vlrDocumento`, `vlrGlosa`, `vlrLiquido` e `numMes`.
+
+## Exemplos
+
+Valores em R$. "API" é a resposta do endpoint acima; "Arquivo" é a linha de `Ano-2025.csv` com o mesmo `ideDocumento`.
+
+### 1. `valorLiquido` com sinal invertido na API
+
+| Deputado (id) | Mês | Tipo | codDocumento | Nº documento | API: documento / glosa / líquido | Arquivo: documento / glosa / líquido |
+|---|---|---|---|---|---|---|
+| 204379 | 1 | Manutenção de escritório | 7857154 | 1881 | 750,00 / 0,00 / **−750,00** | 750,00 / 0,00 / 750,00 |
+| 220714 | 1 | Locação de veículos | 7854551 | 1251 | 6.000,00 / 0,00 / **−6.000,00** | 6.000,00 / 0,00 / 6.000,00 |
+| 221328 | 1 | Divulgação da atividade | 7858189 | 21 | 12.000,00 / 0,00 / **−12.000,00** | 12.000,00 / 0,00 / 12.000,00 |
+
+### 2. Glosa ausente, com o líquido já descontado
+
+Em toda a amostra (1.131 lançamentos casados) houve **um único** caso:
+
+| Deputado (id) | Mês | Tipo | codDocumento | Nº documento | API: documento / glosa / líquido | Arquivo: documento / glosa / líquido |
+|---|---|---|---|---|---|---|
+| 221328 | 12 | Manutenção de escritório | 8035392 | 12/2025 | 3.548,49 / 0,00 / −3.309,04 | 3.548,49 / 0,00 / 3.309,04 |
+
+### 3. Passagens aéreas SIGEPA (ago–dez/2025) que estão na API e não no arquivo
+
+São 90 lançamentos nos 3 deputados: 55 do 204379, 14 do 220714 e 21 do 221328. Três exemplos:
+
+| Deputado (id) | Mês | codDocumento | Nº documento (bilhete) | API: documento / glosa / líquido | Arquivo |
+|---|---|---|---|---|---|
+| 204379 | 8 | CBA099CB-FAC9-484E-9F2A-818148825E20 | 9572247966461 | 2.790,00 / 0,00 / 2.790,00 | ausente |
+| 204379 | 8 | 05B58B90-74CB-456F-99B4-28A53B62D122 | 9572245671366 | 2.599,01 / 0,00 / 2.599,01 | ausente |
+| 204379 | 8 | 81786F28-647B-40D2-9657-F69DD0F83ECD | 9572247966461 | 108,00 / 0,00 / 108,00 | ausente |
+
+O bilhete 9572247966461 aparece em dois lançamentos da API, com documentos diferentes. Nenhum dos dois está no arquivo; o número do bilhete não aparece nenhuma vez em `Ano-2025.csv`.
+
+### 4. Mesmo documento com valor diferente nas duas fontes (R$ 0,02)
+
+Foram 5 notas, todas do deputado 204379 (meses 2, 3, 4, 6 e 7). Três exemplos:
+
+| Deputado (id) | Mês | Tipo | codDocumento | Nº documento | API: documento / glosa / líquido | Arquivo: documento / glosa / líquido |
+|---|---|---|---|---|---|---|
+| 204379 | 2 | Divulgação da atividade | 7895759 | 39 | 16.142,92 / 0,00 / −16.142,92 | 16.142,90 / 0,00 / 16.142,90 |
+| 204379 | 3 | Divulgação da atividade | 7920092 | 45 | 16.142,92 / 0,00 / −16.142,92 | 16.142,90 / 0,00 / 16.142,90 |
+| 204379 | 4 | Divulgação da atividade | 7941918 | 51 | 16.142,92 / 0,00 / −16.142,92 | 16.142,90 / 0,00 / 16.142,90 |
 
 ## Regra adotada: B, com salvaguarda
 
