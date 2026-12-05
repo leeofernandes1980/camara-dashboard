@@ -7,7 +7,9 @@ import GastosTable from '@/components/cota/GastosTable'
 import Pagination from '@/components/ui/Pagination'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ErrorMessage from '@/components/ui/ErrorMessage'
-import { fetchDeputados, fetchDespesasDeputado } from '@/lib/api'
+import { fetchDeputados } from '@/lib/api'
+import { getDespesasPagina } from '@/app/actions'
+import { MENSAGEM_API_INDISPONIVEL } from '@/lib/erros'
 import { formatarMoeda, anoAtual } from '@/lib/utils'
 import { usePaginacao } from '@/hooks/usePaginacao'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -49,12 +51,13 @@ export default function CotaPage() {
     }
     setCarregandoDespesas(true)
     setErroDespesas(null)
-    fetchDespesasDeputado(deputadoSelecionado.id, { ano, itens: 50, pagina })
+    getDespesasPagina(deputadoSelecionado.id, ano, pagina)
       .then((r) => {
         setDespesas(r.dados)
-        setTemProxima(r.links.some((l) => l.rel === 'next'))
+        setTemProxima(r.temProxima)
       })
-      .catch((err) => setErroDespesas(err.message))
+      // Erro de Server Action chega ao navegador com a mensagem trocada: usa a amigável
+      .catch(() => setErroDespesas(MENSAGEM_API_INDISPONIVEL))
       .finally(() => setCarregandoDespesas(false))
   }, [deputadoSelecionado, ano, pagina])
 

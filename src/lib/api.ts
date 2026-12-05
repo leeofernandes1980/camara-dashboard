@@ -19,6 +19,7 @@ import type {
   PaginatedResponse,
 } from './types'
 import { contarDivergenciasDocumentoGlosa } from './despesas'
+import { juntarSemDuplicar, legislaturasDoAno } from './legislaturas'
 import { ApiCamaraError, comContexto } from './erros'
 
 const BASE_URL = 'https://dadosabertos.camara.leg.br/api/v2'
@@ -111,7 +112,7 @@ export async function fetchDeputado(id: number): Promise<{ dados: DeputadoDetalh
 
 export async function fetchDespesasDeputado(
   id: number,
-  params?: { ano?: number; mes?: number; itens?: number; pagina?: number }
+  params?: { ano?: number; mes?: number; itens?: number; pagina?: number; idLegislatura?: number }
 ): Promise<PaginatedResponse<Despesa>> {
   try {
     // Anos fechados não mudam mais: cache longo. Ano corrente ainda recebe lançamentos: cache curto.
@@ -367,22 +368,30 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
  * Todos os lançamentos do ano, seguindo o link "next" (antes só a 1ª página de 100
- * era somada). Páginas em sequência para não multiplicar a carga sobre a API nos
- * rankings; cada página tem uma nova tentativa após `esperaMs`.
+ * era somada). Páginas em sequência para não multiplicar a carga sobre a API; cada
+ * página tem uma nova tentativa após `esperaMs`.
+ *
+ * A API filtra despesas por legislatura (sem `idLegislatura`, só a atual) e janeiro
+ * pertence à legislatura anterior: busca cada legislatura do ano e junta sem duplicar.
  */
 export async function fetchTodasDespesasDeputado(id: number, ano: number, esperaMs = 1000): Promise<Despesa[]> {
-  const todas: Despesa[] = []
-  for (let pagina = 1; pagina <= 50; pagina++) {
-    let res: PaginatedResponse<Despesa>
-    try {
-      res = await fetchDespesasDeputado(id, { ano, itens: 100, pagina })
-    } catch {
-      await esperar(esperaMs)
-      res = await fetchDespesasDeputado(id, { ano, itens: 100, pagina })
+  const porLegislatura: Despesa[][] = []
+  for (const idLegislatura of legislaturasDoAno(ano)) {
+    const daLegislatura: Despesa[] = []
+    for (let pagina = 1; pagina <= 50; pagina++) {
+      let res: PaginatedResponse<Despesa>
+      try {
+        res = await fetchDespesasDeputado(id, { ano, itens: 100, pagina, idLegislatura })
+      } catch {
+        await esperar(esperaMs)
+        res = await fetchDespesasDeputado(id, { ano, itens: 100, pagina, idLegislatura })
+      }
+      daLegislatura.push(...res.dados)
+      if (!res.links.some((l) => l.rel === 'next')) break
     }
-    todas.push(...res.dados)
-    if (!res.links.some((l) => l.rel === 'next')) break
+    porLegislatura.push(daLegislatura)
   }
+  const todas = juntarSemDuplicar(porLegislatura)
   // Conferência da regra de sinal contra documento − glosa: só log de servidor, nunca na tela
   const divergentes = contarDivergenciasDocumentoGlosa(todas)
   if (divergentes > 0) {

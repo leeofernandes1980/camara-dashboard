@@ -12,7 +12,14 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { comRepeticao, ErroHttp, lerRetryAfter } from '../../src/lib/ranking/repeticao'
-import { anosDoGrupo, decidirPublicacao, gerarRankingAno, RankingIncompletoError } from '../../src/lib/ranking/snapshot'
+import {
+  anosDoGrupo,
+  decidirPublicacao,
+  gerarRankingAno,
+  RankingIncompletoError,
+  RankingInvalidoError,
+  validarSnapshot,
+} from '../../src/lib/ranking/snapshot'
 
 const TIMEOUT_MS = 15_000
 
@@ -77,8 +84,11 @@ async function main() {
       },
     })
     const segundos = ((Date.now() - inicio) / 1000).toFixed(1)
-    const resumo = `${ano}: ${snapshot.deputadosAnalisados}/${snapshot.deputadosTotal} deputados em ${segundos}s`
+    const resumo =
+      `${ano} (legislaturas ${snapshot.legislaturas?.join(' e ')}): ${snapshot.deputadosAnalisados}/${snapshot.deputadosTotal} ` +
+      `deputados analisados, ${snapshot.deputadosComDespesa} com despesa, em ${segundos}s`
     try {
+      validarSnapshot(snapshot, anoAtual)
       const publicar = decidirPublicacao(snapshot, existeAnterior)
       const json = JSON.stringify(publicar) + '\n'
       writeFileSync(arquivo, json)
@@ -86,8 +96,13 @@ async function main() {
         `${publicar.completo ? 'OK' : 'INCOMPLETO (primeira geração)'} ${resumo}, ${Buffer.byteLength(json)} bytes → ${arquivo}`
       )
     } catch (err) {
-      if (!(err instanceof RankingIncompletoError)) throw err
-      console.error(`FALHOU ${resumo}; faltaram ${err.faltantes.join(', ')}; snapshot anterior mantido`)
+      if (err instanceof RankingIncompletoError) {
+        console.error(`FALHOU ${resumo}; faltaram ${err.faltantes.join(', ')}; snapshot anterior mantido`)
+      } else if (err instanceof RankingInvalidoError) {
+        console.error(`FALHOU ${resumo}; ${err.message}; snapshot anterior mantido`)
+      } else {
+        throw err
+      }
       falhas.push(String(ano))
     }
   }

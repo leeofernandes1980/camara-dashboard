@@ -169,10 +169,12 @@ Busca por deputado e ano. Gráfico mensal e tabela detalhada com link do comprov
 O ranking anual não é calculado durante a visita: gerar um ano completo leva cerca de 3 minutos (≈ 2.500 requisições) e a API da Câmara limita a taxa (HTTP 429), o que deixava deputados de fora em produção.
 
 - **Geração** — `scripts/ranking/gerar-snapshot.ts` (`npx tsx scripts/ranking/gerar-snapshot.ts --saida <dir> --anos 2025`): concorrência limitada (6), até 4 tentativas com espera exponencial + jitter, respeitando `Retry-After`, timeout de 15 s por requisição. Usa a mesma regra de valor do painel (`valorDespesa`).
-- **Snapshot** — um JSON por ano, só com dados agregados por deputado (id, nome, partido, UF, foto, total, quantidade de lançamentos); o de 2025 tem ~88 KB (88.251 bytes).
+- **Legislaturas** — a API filtra despesas por legislatura (sem `idLegislatura`, só a atual) e janeiro pertence à legislatura anterior: 2019 → 55 e 56; 2020–2022 → 56; 2023 → 56 e 57; 2024–2026 → 57 (`src/lib/legislaturas.ts`; verificação em [docs/validacao-despesas.md](docs/validacao-despesas.md)). Vale também para o perfil e a Cota Parlamentar.
+- **Snapshot** — um JSON por ano com todos que exerceram mandato no ano (incluindo suplentes, via `/deputados?idLegislatura=N`), ranqueando quem teve despesa > 0; só dados agregados por deputado (id, nome, partido, UF, foto, total, quantidade de lançamentos).
+- **Travas** — a geração falha se a soma do ano for zero ou, em ano encerrado, se menos de 400 deputados tiverem despesa > 0.
 - **Completo ou nada** — se algum deputado continuar faltando após as repetições, o ano falha e o snapshot anterior é mantido. Só na primeiríssima geração de um ano (sem snapshot anterior) ele é publicado com `completo: false`, e a página mostra o aviso de incompleto.
 - **Agenda** (`.github/workflows/ranking-despesas.yml`) — diário às 06:00 de Brasília (ano atual e anterior), mensal (2019 até o ano atual − 2) e disparo manual. Em pull requests roda só a geração, sem gravar.
-- **Publicação** — só o job `publicar` tem `contents: write`, e ele grava apenas na branch `dados-ranking` (sem deploy na Vercel, via `git.deploymentEnabled`).
+- **Publicação** — só o job `publicar` tem `contents: write`, e ele grava apenas na branch `dados-ranking` (sem deploy na Vercel, via `git.deploymentEnabled`), junto com `ranking/index.json` (anos publicados; o seletor da página lista só estes).
 - **Leitura** — a página lê `raw.githubusercontent.com/.../dados-ranking/ranking/<ano>.json` com revalidação de 1 h. Mostra "Atualizado em" e, se o snapshot tiver mais de 3 dias, o aviso "Dados de DD/MM/AAAA". Sem snapshot: "Ranking temporariamente indisponível".
 
 ## Server Actions (`src/app/actions.ts`)
