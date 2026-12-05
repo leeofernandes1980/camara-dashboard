@@ -22,6 +22,7 @@ on:
   pull_request:
     paths:
       - scripts/ranking/**
+      - src/lib/ranking/**
       - src/lib/despesas.ts
       - .github/workflows/ranking-despesas.yml
 
