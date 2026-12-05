@@ -1,5 +1,6 @@
 import type { Orientacao } from '@/lib/types'
 import Badge from '@/components/ui/Badge'
+import { lerOrientacao } from '@/lib/votacoes'
 
 interface OrientacoesTableProps {
   orientacoes: Orientacao[]
@@ -34,7 +35,11 @@ export default function OrientacoesTable({ orientacoes }: OrientacoesTableProps)
             <tr key={i} className="even:bg-gray-50">
               <td className="px-4 py-3 font-medium text-gray-800">{o.siglaPartidoBloco}</td>
               <td className="px-4 py-3">
-                <Badge texto={o.orientacao} cor={corOrientacao(o.orientacao)} />
+                {lerOrientacao(o) ? (
+                  <Badge texto={lerOrientacao(o)} cor={corOrientacao(lerOrientacao(o))} />
+                ) : (
+                  <span className="text-xs text-gray-400">Sem orientação</span>
+                )}
               </td>
             </tr>
           ))}

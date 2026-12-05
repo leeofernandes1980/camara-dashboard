@@ -156,14 +156,57 @@ export async function fetchVotacoes(params?: {
   dataInicio?: string
   dataFim?: string
   idOrgao?: number
-  aprovacao?: number
+  // Sem `aprovacao`: a API responde 400 a esse parâmetro (filtrar localmente).
   itens?: number
   pagina?: number
+  ordem?: 'ASC' | 'DESC'
+  ordenarPor?: string
 }): Promise<PaginatedResponse<Votacao>> {
   try {
     return await apiFetch(buildUrl('/votacoes', params as Record<string, string | number | undefined>))
   } catch (err) {
     throw new Error(`Falha ao buscar votações: ${(err as Error).message}`)
+  }
+}
+
+/**
+ * Todas as votações do filtro, seguindo a paginação (cache de 15 min).
+ * Útil para contagens: a API não aceita filtrar por `aprovacao` (responde 400).
+ */
+export async function fetchTodasVotacoes(
+  params: { dataInicio?: string; dataFim?: string; idOrgao?: number },
+  maxPaginas = 20
+): Promise<Votacao[]> {
+  const todas: Votacao[] = []
+  for (let pagina = 1; pagina <= maxPaginas; pagina++) {
+    let res: PaginatedResponse<Votacao>
+    try {
+      res = await apiFetch(buildUrl('/votacoes', { ...params, itens: 100, pagina }), 900)
+    } catch (err) {
+      throw new Error(`Falha ao buscar votações: ${(err as Error).message}`)
+    }
+    todas.push(...res.dados)
+    if (!res.links.some((l) => l.rel === 'next')) break
+  }
+  return todas
+}
+
+/** Total de votações do filtro, lido do cabeçalho X-Total-Count (1 item baixado). */
+export async function fetchTotalVotacoes(params: {
+  dataInicio?: string
+  dataFim?: string
+  idOrgao?: number
+}): Promise<number> {
+  const url = buildUrl('/votacoes', { ...params, itens: 1 })
+  try {
+    const res = await fetch(url, { headers: defaultHeaders, cache: 'no-store' })
+    if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`)
+    const cabecalho = res.headers.get('x-total-count')
+    const total = Number(cabecalho)
+    if (cabecalho === null || !Number.isFinite(total)) throw new Error('Cabeçalho X-Total-Count ausente')
+    return total
+  } catch (err) {
+    throw new Error(`Falha ao contar votações: ${(err as Error).message}`)
   }
 }
 

@@ -3,6 +3,8 @@ import {
   fetchDeputados,
   fetchTodosDeputados,
   fetchDespesasDeputado,
+  fetchTotalVotacoes,
+  fetchTodasVotacoes,
 } from './api'
 
 function mockFetchOnce(body: unknown, ok = true, status = 200) {
@@ -74,6 +76,63 @@ describe('fetchTodosDeputados', () => {
 
     expect(todos).toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('fetchTotalVotacoes', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const resposta = (cabecalho: string | null) => ({
+    ok: true,
+    status: 200,
+    headers: { get: (n: string) => (n.toLowerCase() === 'x-total-count' ? cabecalho : null) },
+    json: () => Promise.resolve({ dados: [], links: [] }),
+  })
+
+  it('lê o total do cabeçalho X-Total-Count pedindo só 1 item', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(resposta('1894'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const total = await fetchTotalVotacoes({ dataInicio: '2026-11-05', dataFim: '2026-12-05' })
+
+    expect(total).toBe(1894)
+    const [url] = fetchMock.mock.calls[0]
+    expect(url).toContain('itens=1')
+    expect(url).not.toContain('aprovacao')
+  })
+
+  it('falha quando o cabeçalho não vem (em vez de mostrar 0)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(resposta(null)))
+    await expect(fetchTotalVotacoes({})).rejects.toThrow('Falha ao contar votações')
+  })
+})
+
+describe('fetchTodasVotacoes', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('segue a paginação até não haver link "next"', async () => {
+    const pagina = (ids: number[], temProxima: boolean) => ({
+      ok: true,
+      json: () => Promise.resolve({
+        dados: ids.map((id) => ({ id: String(id), aprovacao: 1 })),
+        links: temProxima ? [{ rel: 'next', href: 'x' }] : [],
+      }),
+    })
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(pagina([1, 2], true))
+      .mockResolvedValueOnce(pagina([3], false))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const todas = await fetchTodasVotacoes({ idOrgao: 180 })
+
+    expect(todas.map((v) => v.id)).toEqual(['1', '2', '3'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][0]).toContain('pagina=2')
+    expect(fetchMock.mock.calls[0][0]).toContain('idOrgao=180')
   })
 })
 

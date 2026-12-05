@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import type { Votacao } from '@/lib/types'
 import Badge from '@/components/ui/Badge'
-import { formatarData, formatarPlacar, truncarTexto } from '@/lib/utils'
+import { formatarData, truncarTexto } from '@/lib/utils'
+import { placarDaVotacao } from '@/lib/votacoes'
 
 interface VotacaoCardProps {
   votacao: Votacao
@@ -9,6 +10,7 @@ interface VotacaoCardProps {
 
 export default function VotacaoCard({ votacao }: VotacaoCardProps) {
   const aprovado = votacao.aprovacao === 1
+  const placar = placarDaVotacao(votacao)
   return (
     <Link
       href={`/votacoes/${votacao.id}`}
@@ -27,11 +29,17 @@ export default function VotacaoCard({ votacao }: VotacaoCardProps) {
       </p>
 
       <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
-        <span className="text-xs font-medium text-green-600">Sim: {votacao.votosSim ?? 0}</span>
-        <span className="text-gray-300">|</span>
-        <span className="text-xs font-medium text-red-600">Não: {votacao.votosNao ?? 0}</span>
-        <span className="text-gray-300">|</span>
-        <span className="text-xs font-medium text-yellow-600">Outros: {votacao.votosOutros ?? 0}</span>
+        {placar ? (
+          <>
+            <span className="text-xs font-medium text-green-600">Sim: {placar.sim}</span>
+            <span className="text-gray-300">|</span>
+            <span className="text-xs font-medium text-red-600">Não: {placar.nao}</span>
+            <span className="text-gray-300">|</span>
+            <span className="text-xs font-medium text-yellow-600">Outros: {placar.outros}</span>
+          </>
+        ) : (
+          <span className="text-xs text-gray-400">Votação sem placar nominal</span>
+        )}
       </div>
     </Link>
   )
