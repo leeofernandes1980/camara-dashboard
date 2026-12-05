@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { fetchDespesasDeputado } from '@/lib/api'
+import { getDespesasPagina } from '@/app/actions'
+import { MENSAGEM_API_INDISPONIVEL } from '@/lib/erros'
 import { formatarMoeda, anoAtual } from '@/lib/utils'
 import GastosChart from '@/components/cota/GastosChart'
 import GastosTable from '@/components/cota/GastosTable'
@@ -31,12 +32,13 @@ export default function DespesasTab({ deputadoId, ano, onAnoChange, pagina, onPa
   useEffect(() => {
     setCarregando(true)
     setErro(null)
-    fetchDespesasDeputado(deputadoId, { ano, itens: 50, pagina })
+    getDespesasPagina(deputadoId, ano, pagina)
       .then((r) => {
         setDespesas(r.dados)
-        setTemProxima(r.links.some((l) => l.rel === 'next'))
+        setTemProxima(r.temProxima)
       })
-      .catch((e) => setErro((e as Error).message))
+      // Erro de Server Action chega ao navegador com a mensagem trocada: usa a amigável
+      .catch(() => setErro(MENSAGEM_API_INDISPONIVEL))
       .finally(() => setCarregando(false))
   }, [deputadoId, ano, pagina, tentativa])
 

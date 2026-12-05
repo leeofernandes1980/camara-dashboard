@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { fetchTodosDeputados, fetchProposicoes, fetchTodasVotacoes } from '@/lib/api'
 import { contarResultados, ID_PLENARIO, placarDaVotacao } from '@/lib/votacoes'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
-import RankingDespesas, { anosDoRanking } from '@/components/rankings/RankingDespesas'
+import RankingDespesas from '@/components/rankings/RankingDespesas'
 import DistribuicaoPartidosChart from '@/components/analise/DistribuicaoPartidosChart'
 import { data30DiasAtrasISO, dataHojeISO } from '@/lib/utils'
 import type { EstatisticaPartido } from '@/lib/types'
@@ -13,7 +13,7 @@ import Link from 'next/link'
 import FonteDados from '@/components/ui/FonteDados'
 import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
 
-async function RankingsContent({ ano }: { ano: number }) {
+async function RankingsContent({ ano }: { ano: number | null }) {
   const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
   const [resDeputados, resProposicoes, resVotacoes] = await Promise.allSettled([
     fetchTodosDeputados(),
@@ -111,7 +111,7 @@ async function RankingsContent({ ano }: { ano: number }) {
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         {/* Título (com "parcial, até" no ano corrente) fica no componente: depende da data do snapshot */}
         <Suspense fallback={<LoadingSpinner />}>
-          <RankingDespesas ano={ano} />
+          <RankingDespesas anoPedido={ano} />
         </Suspense>
       </div>
 
@@ -270,9 +270,8 @@ export default async function RankingsPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const pedido = Number((await searchParams).ano)
-  const anos = anosDoRanking()
-  const ano = anos.includes(pedido) ? pedido : anos[0]
+  const bruto = Number((await searchParams).ano)
+  const ano = Number.isInteger(bruto) && bruto > 2000 ? bruto : null
   return (
     <Suspense fallback={<LoadingSpinner />}>
       <RankingsContent ano={ano} />

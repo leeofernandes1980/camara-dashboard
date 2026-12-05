@@ -3,14 +3,15 @@ import RankingTable, { type RankingItem } from './RankingTable'
 import SeletorAnoRanking from './SeletorAnoRanking'
 import FonteDados from '@/components/ui/FonteDados'
 import { NOTA_SINAL_VALOR_LIQUIDO } from '@/lib/despesas'
-import { buscarSnapshot, formatarDataBR, formatarDataHoraBR, snapshotDesatualizado } from '@/lib/ranking/leitura'
+import {
+  buscarAnosPublicados,
+  buscarSnapshot,
+  contarComDespesa,
+  formatarDataBR,
+  formatarDataHoraBR,
+  snapshotDesatualizado,
+} from '@/lib/ranking/leitura'
 import { anoAtual } from '@/lib/utils'
-
-export const ANO_INICIAL_RANKING = 2019
-
-export function anosDoRanking(): number[] {
-  return Array.from({ length: anoAtual() - ANO_INICIAL_RANKING + 1 }, (_, i) => anoAtual() - i)
-}
 
 function Titulo({ ano, parcialAte }: { ano: number; parcialAte?: string }) {
   return (
@@ -25,9 +26,15 @@ function Titulo({ ano, parcialAte }: { ano: number; parcialAte?: string }) {
 }
 
 /** Ranking anual de despesas CEAP lido de um snapshot gerado diariamente (GitHub Actions). */
-export default async function RankingDespesas({ ano }: { ano: number }) {
+export default async function RankingDespesas({ anoPedido }: { anoPedido: number | null }) {
+  // O seletor lista só os anos com snapshot publicado (index.json da branch dados-ranking)
+  const publicados = await buscarAnosPublicados()
+  const ano =
+    anoPedido !== null && (publicados === null || publicados.includes(anoPedido))
+      ? anoPedido
+      : (publicados?.[0] ?? anoAtual())
+  const anos = publicados && publicados.length > 0 ? publicados : [ano]
   const snapshot = await buscarSnapshot(ano)
-  const anos = anosDoRanking()
 
   if (!snapshot) {
     return (
@@ -64,6 +71,8 @@ export default async function RankingDespesas({ ano }: { ano: number }) {
             <p>
               50 maiores totais de despesas CEAP registradas em <strong>{snapshot.ano}</strong> —{' '}
               {snapshot.deputadosAnalisados} deputados analisados
+              {snapshot.versao === 2 && ' (todos que exerceram mandato no ano, incluindo suplentes)'},{' '}
+              {contarComDespesa(snapshot)} com despesas no ano
             </p>
             <FonteDados
               periodo={corrente ? `01/01/${snapshot.ano} a ${ate}` : `01/01 a 31/12/${snapshot.ano}`}

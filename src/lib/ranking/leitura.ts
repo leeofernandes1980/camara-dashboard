@@ -13,7 +13,7 @@ export const DIAS_PARA_AVISO = 3
 function pareceSnapshot(x: unknown, ano: number): x is SnapshotRanking {
   if (!x || typeof x !== 'object') return false
   const s = x as Partial<SnapshotRanking>
-  return s.versao === 1 && s.ano === ano && typeof s.geradoEm === 'string' && Array.isArray(s.deputados)
+  return (s.versao === 1 || s.versao === 2) && s.ano === ano && typeof s.geradoEm === 'string' && Array.isArray(s.deputados)
 }
 
 /** Snapshot do ano, ou `null` se não existir ou não puder ser lido. */
@@ -26,6 +26,27 @@ export async function buscarSnapshot(ano: number, fetcher: typeof fetch = fetch)
   } catch {
     return null
   }
+}
+
+/**
+ * Anos com snapshot publicado (`index.json`, gerado pelo workflow), do mais recente ao
+ * mais antigo. `null` se o índice não existir ou não puder ser lido.
+ */
+export async function buscarAnosPublicados(fetcher: typeof fetch = fetch): Promise<number[] | null> {
+  try {
+    const res = await fetcher(`${urlBase()}/index.json`, { next: { revalidate: REVALIDAR_SNAPSHOT_S } })
+    if (!res.ok) return null
+    const json = (await res.json()) as { anos?: unknown }
+    if (!Array.isArray(json.anos) || !json.anos.every((a) => Number.isInteger(a))) return null
+    return [...(json.anos as number[])].sort((a, b) => b - a)
+  } catch {
+    return null
+  }
+}
+
+/** Deputados com despesa > 0 (versão 1 não trazia o campo). */
+export function contarComDespesa(s: SnapshotRanking): number {
+  return s.deputadosComDespesa ?? s.deputados.filter((d) => d.total > 0).length
 }
 
 /** Dias inteiros decorridos desde `geradoEm`. */

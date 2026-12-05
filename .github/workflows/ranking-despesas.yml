@@ -124,6 +124,10 @@ jobs:
           fi
           mkdir -p ranking
           cp ../novos/*.json ranking/
+          # Índice dos anos publicados: o seletor da página lista só estes
+          ANOS=$(ls ranking | sed -n 's/^\([0-9]\{4\}\)\.json$/\1/p' | sort -rn | paste -sd, -)
+          printf '{"anos":[%s]}\n' "$ANOS" > ranking/index.json
+          cat ranking/index.json
           # Esta branch só guarda dados: sem deploy na Vercel
           printf '{\n  "git": { "deploymentEnabled": false }\n}\n' > vercel.json
           printf '%s\n' \

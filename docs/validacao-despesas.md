@@ -104,6 +104,80 @@ Outras verificações:
 
 Por isso, a referência de total do painel para o 204379 em 2025 é **R$ 569.451,02**, calculado pela API com a regra B. O arquivo anual serve para validar a regra lançamento a lançamento, mas não serve como referência de total enquanto não tiver as passagens de agosto a dezembro.
 
+## Despesas de anos anteriores: filtro por legislatura
+
+Verificação feita em 05/12/2026, com coleta às 22:22:12 UTC.
+
+### Descoberta
+
+O endpoint `/deputados/{id}/despesas` filtra pela **legislatura**. Sem o parâmetro `idLegislatura`, ele devolve só a legislatura atual, a 57ª.
+
+As consequências encontradas:
+
+- Os rankings de 2019 a 2022 foram gerados sem `idLegislatura` e saíram com todos os deputados zerados. Ficaram publicados por alguns minutos e foram retirados da branch `dados-ranking`.
+- Em 2023, o ranking perdia janeiro e quem não exerce mais mandato.
+
+Datas das legislaturas, segundo a API (`/legislaturas/{id}`):
+
+| Legislatura | Início | Fim |
+|---|---|---|
+| 55ª | 2015-02-01 | 2019-01-31 |
+| 56ª | 2019-02-01 | 2023-01-31 |
+| 57ª | 2023-02-01 | 2027-01-31 |
+
+### Verificação da virada de legislatura (janeiro)
+
+Dois deputados que exerceram mandato nas legislaturas 55, 56 e 57. A tabela mostra quantos lançamentos a API devolveu em cada consulta:
+
+| Deputado (id) | Mês | `idLegislatura`=55 | =56 | =57 | sem o parâmetro |
+|---|---|---|---|---|---|
+| 160508 | jan/2019 | 35 | 0 | — | 0 |
+| 160508 | fev/2019 | 0 | 74 | — | 0 |
+| 160508 | jan/2023 | — | 28 | 0 | 0 |
+| 160508 | fev/2023 | — | 0 | 2 | 2 |
+| 136811 | jan/2019 | 35 | 0 | — | 0 |
+| 136811 | fev/2019 | 0 | 92 | — | 0 |
+| 136811 | jan/2023 | — | 31 | 0 | 0 |
+| 136811 | fev/2023 | — | 0 | 43 | 43 |
+
+No ano inteiro, nenhum lançamento apareceu em duas legislaturas ao mesmo tempo:
+
+- **2019:** a 55ª trouxe só janeiro e a 56ª, de fevereiro a dezembro. O deputado 160508 teve 35 + 819 lançamentos, e o 136811, 35 + 1.184.
+- **2023:** a 56ª trouxe só janeiro e a 57ª, o restante. O 160508 teve 28 + 7, e o 136811, 31 + 847.
+
+### Regra adotada
+
+| Ano | Legislaturas consultadas |
+|---|---|
+| 2019 | 55 (janeiro) e 56 |
+| 2020–2022 | 56 |
+| 2023 | 56 (janeiro) e 57 |
+| 2024–2026 | 57 |
+
+Como a regra é aplicada:
+
+- **Despesas:** as legislaturas do ano são somadas sem duplicar lançamentos. Vale para o perfil, a Cota Parlamentar e o ranking.
+- **Deputados do ranking:** entram todos os que exerceram mandato nas legislaturas do ano, incluindo suplentes (`/deputados?idLegislatura=N`). São ranqueados os que tiveram despesa maior que zero.
+- **Travas na geração do ranking:**
+  - a geração falha se a soma do ano for zero;
+  - num ano já encerrado, falha também se menos de 400 deputados tiverem despesa maior que zero.
+
+### Efeito em 2023 (API, mesma data)
+
+| | Antes (só 57ª, deputados atuais) | Depois (56ª e 57ª, todos com mandato no ano) |
+|---|---|---|
+| Deputados analisados | 513 | 929 |
+| Com despesa no ano | 487 | 785 |
+| Lançamentos | 199.187 | 231.820 |
+| Soma do ano | R$ 209.187.082,90 | R$ 247.227.810,79 |
+
+A diferença, de R$ 38.040.727,89, se divide em duas partes:
+
+- R$ 29.077.463,29 de 291 deputados que estavam fora do ranking antigo, por terem deixado o mandato;
+- R$ 8.963.264,60 de janeiro dos deputados que já estavam no ranking.
+
+O total de nenhum deputado diminuiu.
+
 ## Parâmetros da coleta
 
 Todos os dados abaixo são públicos (dados abertos da Câmara). Os horários estão em UTC.
