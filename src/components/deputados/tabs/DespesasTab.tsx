@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { getDespesasPagina } from '@/app/actions'
-import { MENSAGEM_API_INDISPONIVEL } from '@/lib/erros'
+import { MENSAGEM_API_INDISPONIVEL, TITULO_API_INDISPONIVEL } from '@/lib/erros'
 import { formatarMoeda, anoAtual } from '@/lib/utils'
 import GastosChart from '@/components/cota/GastosChart'
 import GastosTable from '@/components/cota/GastosTable'
@@ -43,7 +43,7 @@ export default function DespesasTab({ deputadoId, ano, onAnoChange, pagina, onPa
   }, [deputadoId, ano, pagina, tentativa])
 
   if (carregando) return <LoadingSpinner />
-  if (erro) return <ErrorMessage mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
+  if (erro) return <ErrorMessage titulo={TITULO_API_INDISPONIVEL} mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
 
   const gastosCategoria = resumo?.porCategoria ?? []
   const topFornecedores = resumo?.porFornecedor ?? []

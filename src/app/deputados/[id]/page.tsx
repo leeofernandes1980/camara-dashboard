@@ -1,11 +1,12 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
-import { tratarFalhaPrincipal } from '@/lib/erros-pagina'
+import { carregarPrincipal } from '@/lib/erros-pagina'
 import { Mail, Phone, MapPin, GraduationCap, User, ExternalLink } from 'lucide-react'
 import { fetchDeputado } from '@/lib/api'
 import { formatarData } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import ApiIndisponivel from '@/components/ui/ApiIndisponivel'
 import AvatarImage from '@/components/ui/AvatarImage'
 import DeputadoTabs from '@/components/deputados/DeputadoTabs'
 
@@ -24,9 +25,20 @@ function calcularIdade(dataNascimento: string): number | null {
 }
 
 async function DeputadoContent({ id }: { id: number }) {
-  const res = await fetchDeputado(id).catch(tratarFalhaPrincipal)
+  const res = await carregarPrincipal(fetchDeputado(id), `perfil do deputado ${id}`)
+  if (!res.ok) {
+    // Sem o cabeçalho, as abas continuam: cada uma busca os próprios dados e trata a própria falha
+    return (
+      <div className="space-y-6 max-w-5xl">
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200">
+          <ApiIndisponivel />
+        </div>
+        <DeputadoTabs deputadoId={id} />
+      </div>
+    )
+  }
 
-  const deputado = res.dados
+  const deputado = res.dados.dados
   const status = deputado.ultimoStatus
   const idade = deputado.dataNascimento ? calcularIdade(deputado.dataNascimento) : null
 
