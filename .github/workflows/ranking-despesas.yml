@@ -1,0 +1,141 @@
+name: Ranking de despesas CEAP
+
+# Gera um snapshot JSON por ano (scripts/ranking/gerar-snapshot.ts) e o grava SOMENTE na
+# branch `dados-ranking`, de onde a página /rankings lê. Em pull requests roda só a geração
+# (sem gravar), para conferir a cobertura a partir dos runners do GitHub.
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # diário, 06:00 de Brasília: ano atual e anterior
+    - cron: '0 10 1 * *' # mensal, dia 1 às 07:00 de Brasília: 2019 até ano atual − 2
+  workflow_dispatch:
+    inputs:
+      grupo:
+        description: Grupo de anos
+        type: choice
+        options: [diario, mensal]
+        default: diario
+      anos:
+        description: Anos específicos separados por vírgula (opcional; substitui o grupo)
+        type: string
+        required: false
+  pull_request:
+    paths:
+      - scripts/ranking/**
+      - src/lib/ranking/**
+      - src/lib/despesas.ts
+      - .github/workflows/ranking-despesas.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  # Publicações nunca rodam em paralelo; cada PR tem seu próprio grupo.
+  group: ranking-despesas-${{ github.event_name == 'pull_request' && github.ref || 'publicacao' }}
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Baixar snapshots anteriores (se existirem)
+        run: |
+          mkdir -p dados/ranking
+          if git ls-remote --exit-code --heads origin dados-ranking > /dev/null; then
+            git fetch --depth 1 origin dados-ranking
+            git archive FETCH_HEAD ranking | tar -x -C dados
+          fi
+          ls -l dados/ranking
+
+      - name: Gerar snapshots
+        id: gerar
+        continue-on-error: true
+        env:
+          EVENTO: ${{ github.event_name }}
+          AGENDA: ${{ github.event.schedule }}
+          GRUPO: ${{ inputs.grupo }}
+          ANOS: ${{ inputs.anos }}
+        run: |
+          if [ -n "$ANOS" ]; then
+            ARGS="--anos $ANOS"
+          elif [ "$EVENTO" = "schedule" ] && [ "$AGENDA" = "0 10 1 * *" ]; then
+            ARGS="--grupo mensal"
+          elif [ -n "$GRUPO" ]; then
+            ARGS="--grupo $GRUPO"
+          else
+            ARGS="--grupo diario"
+          fi
+          echo "Argumentos: $ARGS"
+          npx tsx scripts/ranking/gerar-snapshot.ts --saida dados/ranking $ARGS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ranking-despesas
+          path: dados/ranking/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Falhar se algum ano ficou incompleto
+        if: steps.gerar.outcome == 'failure'
+        run: |
+          echo "::error::Pelo menos um ano ficou incompleto; o snapshot anterior desse ano foi mantido."
+          exit 1
+
+  publicar:
+    needs: gerar
+    # Publica os anos que deram certo mesmo se outro ano falhou; nunca em pull requests.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ranking-despesas
+          path: novos
+
+      - name: Gravar na branch dados-ranking
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git init -q dados && cd dados
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          if git ls-remote --exit-code --heads origin dados-ranking > /dev/null; then
+            git fetch -q --depth 1 origin dados-ranking
+            git checkout -q -b dados-ranking FETCH_HEAD
+          else
+            git checkout -q --orphan dados-ranking
+          fi
+          mkdir -p ranking
+          cp ../novos/*.json ranking/
+          # Esta branch só guarda dados: sem deploy na Vercel
+          printf '{\n  "git": { "deploymentEnabled": false }\n}\n' > vercel.json
+          printf '%s\n' \
+            '# Dados do ranking de despesas CEAP' \
+            '' \
+            'Branch gerada automaticamente pelo workflow `.github/workflows/ranking-despesas.yml`.' \
+            'Um JSON por ano em `ranking/`, lido pela página /rankings. Não edite à mão.' > README.md
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nenhuma mudança nos snapshots."
+            exit 0
+          fi
+          git commit -q -m "dados: ranking de despesas CEAP ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git push -q origin HEAD:refs/heads/dados-ranking
+          git log --oneline -1

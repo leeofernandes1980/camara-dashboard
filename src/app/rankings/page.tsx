@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { fetchTodosDeputados, fetchProposicoes, fetchTodasVotacoes } from '@/lib/api'
 import { contarResultados, ID_PLENARIO, placarDaVotacao } from '@/lib/votacoes'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
-import GastosRankingLoader from '@/components/rankings/GastosRankingLoader'
+import RankingDespesas, { anosDoRanking } from '@/components/rankings/RankingDespesas'
 import RankingTable, { type RankingItem } from '@/components/rankings/RankingTable'
 import DistribuicaoPartidosChart from '@/components/analise/DistribuicaoPartidosChart'
 import { data30DiasAtrasISO, dataHojeISO } from '@/lib/utils'
@@ -12,7 +12,7 @@ import type { EstatisticaPartido } from '@/lib/types'
 import { Trophy, TrendingUp, FileText, Vote, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 
-async function RankingsContent() {
+async function RankingsContent({ ano }: { ano: number }) {
   const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
   const [resDeputados, resProposicoes, resVotacoes] = await Promise.allSettled([
     fetchTodosDeputados(),
@@ -115,13 +115,15 @@ async function RankingsContent() {
         </div>
       </div>
 
-      {/* Gastos CEAP — loader dinâmico */}
+      {/* Gastos CEAP — snapshot diário gerado pelo workflow "Ranking de despesas CEAP" */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-5 h-5 text-blue-600" />
           <h2 className="text-lg font-semibold text-gray-800">Ranking de Gastos CEAP</h2>
         </div>
-        <GastosRankingLoader />
+        <Suspense fallback={<LoadingSpinner />}>
+          <RankingDespesas ano={ano} />
+        </Suspense>
       </div>
 
       {/* Ranking bancadas */}
@@ -262,10 +264,17 @@ async function RankingsContent() {
   )
 }
 
-export default function RankingsPage() {
+export default async function RankingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
+  const pedido = Number((await searchParams).ano)
+  const anos = anosDoRanking()
+  const ano = anos.includes(pedido) ? pedido : anos[0]
   return (
     <Suspense fallback={<LoadingSpinner />}>
-      <RankingsContent />
+      <RankingsContent ano={ano} />
     </Suspense>
   )
 }
