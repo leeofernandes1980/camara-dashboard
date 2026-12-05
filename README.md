@@ -164,6 +164,10 @@ Busca por deputado e ano. Gráfico mensal e tabela detalhada com link do comprov
 
 ---
 
+## Integração contínua
+
+`.github/workflows/ci.yml` roda em cada pull request e em cada push na `master` (Ubuntu, Node 24, cache do npm, `contents: read`): `npm ci`, `npm run lint`, `npm test` (Vitest) e `npm run build`. O job `lint-testes-build` é o check exigido pela proteção da `master`.
+
 ## Ranking de despesas CEAP
 
 O ranking anual não é calculado durante a visita: gerar um ano completo leva cerca de 3 minutos (≈ 2.500 requisições) e a API da Câmara limita a taxa (HTTP 429), o que deixava deputados de fora em produção.
