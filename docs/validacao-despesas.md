@@ -28,13 +28,13 @@ Para escolher a regra de cálculo, a API foi comparada com a fonte oficial em ve
 | A (`documento − glosa`) | 1.130 de 1.131 |
 | **B (corrige o sinal)** | **1.131 de 1.131** |
 
-| Deputado | Lançamentos casados | Negativos só na API | Créditos legítimos (negativos também no arquivo) | Soma pela API | Soma no arquivo |
+| Deputado | Lançamentos casados | Negativos só na API | Créditos legítimos (negativos também no arquivo) | Soma do `valorLiquido` da API (lançamentos casados) | Soma do `vlrLiquido` do arquivo (lançamentos casados) |
 |---|---|---|---|---|---|
 | 204379 | 388 | 309 | 2 | −R$ 201.388,86 | R$ 405.888,98 |
 | 220714 | 233 | 203 | 8 | −R$ 492.456,26 | R$ 564.912,76 |
 | 221328 | 510 | 450 | 10 | −R$ 382.051,42 | R$ 486.018,80 |
 
-Pela regra B, as somas dos lançamentos casados são iguais às do arquivo nos três deputados.
+Nenhum lançamento casado diverge pela regra B, então as somas pela regra B são iguais às do arquivo nos três deputados. Essas somas cobrem só os lançamentos casados. O total do ano é diferente: veja "Cobertura do arquivo oficial" mais abaixo.
 
 ### A única divergência da regra A
 
@@ -72,6 +72,37 @@ Neste lançamento, a API e o arquivo registram a glosa como zero, mas o valor l�
 | 221328 | 1 | Manutenção de escritório | 5.500,00 | 0 | −5.500,00 | 5.500,00 | 5.500,00 |
 | 221328 | 1 | Passagem aérea | 538,16 | 0 | 538,16 | 538,16 | 538,16 |
 | 221328 | 2 | Passagem aérea | 1.912,52 | 0 | 1.912,52 | 1.912,52 | 1.912,52 |
+
+## Cobertura do arquivo oficial
+
+O arquivo anual (versão baixada em 05/12/2026) está **incompleto em passagens aéreas SIGEPA a partir de agosto de 2025**. A API traz esses bilhetes; o arquivo, não.
+
+Quantidade de lançamentos "PASSAGEM AÉREA - SIGEPA" no arquivo, somando todos os deputados (origem: arquivo):
+
+| Mês | Jan | Fev | Mar | Abr | Mai | Jun | Jul | Ago | Set | Out | Nov | Dez |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Lançamentos | 3.125 | 6.007 | 5.428 | 6.704 | 5.751 | 4.611 | 5.460 | 13 | 4 | 9 | 5 | 2 |
+
+### Deputado 204379: total de 2025, API × arquivo
+
+| Fonte | Lançamentos | Total |
+|---|---|---|
+| API, regra B | 448 | R$ 569.451,02 |
+| Arquivo, `vlrLiquido` | 393 | R$ 486.603,48 |
+| **Diferença** | | **R$ 82.847,54** |
+
+Como a diferença se decompõe (contas feitas em centavos inteiros):
+
+1. **55 passagens SIGEPA que estão só na API.** Distribuição por mês: ago 15, set 12, out 5, nov 11 e dez 12. Soma pela regra B: **R$ 82.847,44**.
+2. **Arredondamento em 5 notas de Divulgação** (meses 2, 3, 4, 6 e 7). São os mesmos documentos nas duas fontes; a API registra R$ 16.142,92 e o arquivo R$ 16.142,90. Diferença de R$ 0,02 por nota, **R$ 0,10** no total.
+3. **(1) + (2) = R$ 82.847,54**, igual à diferença. Resíduo: R$ 0,00.
+
+Outras verificações:
+
+- Todo lançamento do arquivo tem correspondente na API.
+- Os 388 lançamentos casados têm o mesmo valor pela regra B e no arquivo.
+
+Por isso, a referência de total do painel para o 204379 em 2025 é **R$ 569.451,02**, calculado pela API com a regra B. O arquivo anual serve para validar a regra lançamento a lançamento, mas não serve como referência de total enquanto não tiver as passagens de agosto a dezembro.
 
 ## Regra adotada: B, com salvaguarda
 
