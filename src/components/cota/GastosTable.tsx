@@ -1,5 +1,6 @@
 import type { Despesa } from '@/lib/types'
 import { formatarData, formatarMoeda } from '@/lib/utils'
+import { valorDespesa } from '@/lib/despesas'
 import { ExternalLink } from 'lucide-react'
 
 interface GastosTableProps {
@@ -34,7 +35,7 @@ export default function GastosTable({ despesas }: GastosTableProps) {
               <td className="px-4 py-3 text-gray-700 max-w-[200px] truncate">{d.nomeFornecedor || '—'}</td>
               <td className="px-4 py-3 text-gray-600">{d.cnpjCpfFornecedor || '—'}</td>
               <td className="px-4 py-3 text-right font-medium text-gray-800 whitespace-nowrap">
-                {formatarMoeda(d.valorLiquido)}
+                {formatarMoeda(valorDespesa(d))}
               </td>
               <td className="px-3 py-3 text-center">
                 {d.urlDocumento ? (

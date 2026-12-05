@@ -171,17 +171,25 @@ Permitem que componentes Client chamem funções que executam **no servidor**, e
 | Função | Retorno | Uso |
 |---|---|---|
 | `getTodosDeputados()` | `Deputado[]` | Loop paginado — ~6 req, 513 dep. |
-| `getBatchDespesas(ids, ano)` | `Record<number, number>` | Soma CEAP de lote em paralelo |
+| `getBatchDespesas(ids, ano)` | `Record<number, number>` | Soma CEAP do ano (todas as páginas) de um lote em paralelo |
 | `buscarDeputados(nome)` | `Deputado[]` | Autocomplete por nome |
-| `getCeapResumo(id, ano)` | `{ total, porMes, porCategoria }` | Consolida despesas por mês e categoria |
+| `getCeapResumo(id, ano)` | `{ total, quantidade, porMes, porCategoria, porFornecedor }` | Resumo anual (todas as páginas) usado no perfil, na Cota Parlamentar e na Remuneração |
 
 ---
 
 ## Camada de API (`src/lib/api.ts`)
 
 ### Cache
-- `fetchDeputados` usa `revalidate: 3600` (1h) — lista estável
-- Demais endpoints: `cache: 'no-store'`
+Chamadas com cache usam `cache: 'force-cache'` + `next: { revalidate }` (no Vercel, só `revalidate` não persiste entre invocações serverless):
+
+| Chamada | Cache |
+|---|---|
+| `fetchDeputados` (e os loops que a usam) | 1 h |
+| `fetchDespesasDeputado` — ano anterior ao atual | 24 h (ano fechado) |
+| `fetchDespesasDeputado` — ano corrente | 1 h |
+| `fetchDespesasDeputado` — 1ª página vazia | refeita sem cache antes de aceitar "sem despesas" (a API às vezes responde `dados: []` por instabilidade) |
+| `fetchTodasVotacoes` (contagens do Plenário) | 15 min |
+| Demais endpoints | `cache: 'no-store'` |
 
 ### Funções disponíveis
 
@@ -193,7 +201,8 @@ Permitem que componentes Client chamem funções que executam **no servidor**, e
 | `fetchTodosDeputadosFiltrados({ siglaSexo?, siglaUF?, siglaPartido? })` | Loop paginado com filtros — usado em `/analise` |
 | `fetchDeputado(id)` | Detalhes completos |
 | `fetchDespesasDeputado(id, params?)` | Despesas CEAP paginadas |
-| `fetchDespesasTotalDeputado(id, ano)` | Soma total do ano |
+| `fetchTodasDespesasDeputado(id, ano)` | Todos os lançamentos do ano (lê o link `last` e busca as páginas restantes em paralelo) |
+| `fetchDespesasTotalDeputado(id, ano)` | Soma total do ano (todas as páginas) |
 | `fetchDiscursosDeputado(id, params?)` | Discursos |
 | `fetchOrgaosDeputado(id)` | Comissões |
 | `fetchProposicoesDeputado(id, params?)` | Proposições por autor |
@@ -334,7 +343,7 @@ images: {
 
 | Limitação | Detalhe |
 |---|---|
-| Rankings CEAP | ~513 req em lotes de 20 via Server Actions — pode levar 30-60 s |
+| Rankings CEAP | 513 deputados × todas as páginas de despesas, em lotes de 20 via Server Actions — pode levar alguns minutos sem cache |
 | Fotos e logos | API frequentemente retorna 403 — tratado com fallback automático |
 | Votações — janela máxima | API rejeita > ~90 dias; sistema limita a 88 dias com aviso |
 | Proposições — busca por ementa | API busca `palavrasChave` (metadado), não texto completo da ementa |

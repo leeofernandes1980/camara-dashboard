@@ -18,6 +18,7 @@ import type {
   Evento,
   PaginatedResponse,
 } from './types'
+import { somarDespesas } from './despesas'
 
 const BASE_URL = 'https://dadosabertos.camara.leg.br/api/v2'
 const defaultHeaders = { Accept: 'application/json' }
@@ -337,12 +338,35 @@ export async function fetchEventos(params?: {
 
 // ── Rankings (batch fetching) ────────────────────────────
 
-export async function fetchDespesasTotalDeputado(id: number, ano: number): Promise<number> {
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Todos os lançamentos do ano, seguindo o link "next" (antes só a 1ª página de 100
+ * era somada). Páginas em sequência para não multiplicar a carga sobre a API nos
+ * rankings; cada página tem uma nova tentativa após `esperaMs`.
+ */
+export async function fetchTodasDespesasDeputado(id: number, ano: number, esperaMs = 1000): Promise<Despesa[]> {
+  const todas: Despesa[] = []
+  for (let pagina = 1; pagina <= 50; pagina++) {
+    let res: PaginatedResponse<Despesa>
+    try {
+      res = await fetchDespesasDeputado(id, { ano, itens: 100, pagina })
+    } catch {
+      await esperar(esperaMs)
+      res = await fetchDespesasDeputado(id, { ano, itens: 100, pagina })
+    }
+    todas.push(...res.dados)
+    if (!res.links.some((l) => l.rel === 'next')) break
+  }
+  return todas
+}
+
+/** Soma do ano inteiro; `null` se a API falhar (não confundir falha com gasto zero). */
+export async function fetchDespesasTotalDeputado(id: number, ano: number, esperaMs?: number): Promise<number | null> {
   try {
-    const res = await fetchDespesasDeputado(id, { ano, itens: 100 })
-    return res.dados.reduce((acc, d) => acc + (d.valorLiquido || 0), 0)
+    return somarDespesas(await fetchTodasDespesasDeputado(id, ano, esperaMs))
   } catch {
-    return 0
+    return null
   }
 }
 

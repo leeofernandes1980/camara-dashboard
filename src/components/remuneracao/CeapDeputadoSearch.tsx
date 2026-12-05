@@ -165,7 +165,7 @@ export default function CeapDeputadoSearch() {
             <div className="bg-red-50 border border-red-200 rounded-lg p-4">
               <p className="text-xs text-red-500 font-medium uppercase tracking-wide">Custo total estimado {ano}</p>
               <p className="text-2xl font-bold text-red-800 mt-1">{formatarMoeda(custoTotal)}</p>
-              <p className="text-xs text-red-600 mt-0.5">Fixo + CEAP real</p>
+              <p className="text-xs text-red-600 mt-0.5">Valores fixos de referência 2024 + CEAP de {ano}</p>
             </div>
           </div>
 

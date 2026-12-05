@@ -45,7 +45,7 @@ export default function RemuneracaoPage() {
       <div>
         <h1 className="text-2xl font-bold text-gray-800">Remuneração e Custo do Deputado Federal</h1>
         <p className="text-gray-500 mt-1 text-sm">
-          Composição dos custos por parlamentar com base na legislação vigente e dados da API oficial da Câmara
+          Composição dos custos por parlamentar: valores fixos de referência de 2024 e despesas CEAP da API oficial da Câmara
         </p>
       </div>
 
@@ -53,7 +53,11 @@ export default function RemuneracaoPage() {
       <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
         <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
         <div className="text-sm text-amber-800 space-y-1">
-          <p className="font-semibold">Sobre os dados apresentados</p>
+          <p className="font-semibold">Valores de referência de 2024</p>
+          <p>
+            Subsídio, verba de gabinete, auxílio-moradia e teto da CEAP abaixo são os valores de 2024 previstos
+            nos atos citados ao fim da página e não são atualizados automaticamente; podem ter sido reajustados depois.
+          </p>
           <p>
             Os valores de subsídio, verba de gabinete e auxílios são definidos por lei e são iguais para todos os
             513 deputados. As despesas com CEAP são variáveis e obtidas em tempo real da API pública da Câmara.
@@ -65,10 +69,10 @@ export default function RemuneracaoPage() {
 
       {/* Cards de resumo */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard titulo="Subsídio mensal" valor={formatarMoeda(SUBSIDIO_MENSAL)} icone={DollarSign} cor="blue" />
-        <StatCard titulo="Verba de Gabinete" valor={formatarMoeda(VERBA_MENSAL)} icone={Briefcase} cor="purple" />
-        <StatCard titulo="Auxílio-moradia" valor={formatarMoeda(MORADIA_MENSAL)} icone={Home} cor="green" />
-        <StatCard titulo="CEAP máximo/mês" valor={formatarMoeda(CEAP_MAX_MENSAL)} icone={CreditCard} cor="orange" />
+        <StatCard titulo="Subsídio mensal (ref. 2024)" valor={formatarMoeda(SUBSIDIO_MENSAL)} icone={DollarSign} cor="blue" />
+        <StatCard titulo="Verba de Gabinete (ref. 2024)" valor={formatarMoeda(VERBA_MENSAL)} icone={Briefcase} cor="purple" />
+        <StatCard titulo="Auxílio-moradia (ref. 2024)" valor={formatarMoeda(MORADIA_MENSAL)} icone={Home} cor="green" />
+        <StatCard titulo="CEAP máximo/mês (ref. 2024)" valor={formatarMoeda(CEAP_MAX_MENSAL)} icone={CreditCard} cor="orange" />
       </div>
 
       {/* Tabela detalhada */}

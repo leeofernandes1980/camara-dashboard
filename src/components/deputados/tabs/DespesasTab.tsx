@@ -8,18 +8,8 @@ import GastosTable from '@/components/cota/GastosTable'
 import Pagination from '@/components/ui/Pagination'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ErrorMessage from '@/components/ui/ErrorMessage'
+import { useResumoDespesas } from '@/hooks/useResumoDespesas'
 import type { Despesa } from '@/lib/types'
-
-function agruparPorCategoria(despesas: Despesa[]) {
-  const mapa: Record<string, number> = {}
-  for (const d of despesas) {
-    mapa[d.tipoDespesa] = (mapa[d.tipoDespesa] || 0) + d.valorLiquido
-  }
-  return Object.entries(mapa)
-    .map(([categoria, total]) => ({ categoria, total }))
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 10)
-}
 
 interface DespesasTabProps {
   deputadoId: number
@@ -35,6 +25,8 @@ export default function DespesasTab({ deputadoId, ano, onAnoChange, pagina, onPa
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [tentativa, setTentativa] = useState(0)
+  // Totais, categorias e fornecedores: ano inteiro (todas as páginas), não só a página exibida
+  const { resumo, erro: erroResumo } = useResumoDespesas(deputadoId, ano, tentativa)
 
   useEffect(() => {
     setCarregando(true)
@@ -51,24 +43,19 @@ export default function DespesasTab({ deputadoId, ano, onAnoChange, pagina, onPa
   if (carregando) return <LoadingSpinner />
   if (erro) return <ErrorMessage mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
 
-  const totalGasto = despesas.reduce((acc, d) => acc + d.valorLiquido, 0)
-  const gastosCategoria = agruparPorCategoria(despesas)
+  const gastosCategoria = resumo?.porCategoria ?? []
+  const topFornecedores = resumo?.porFornecedor ?? []
   const anos = Array.from({ length: anoAtual() - 2018 }, (_, i) => anoAtual() - i)
-
-  const topFornecedores = Object.entries(
-    despesas.reduce((acc, d) => {
-      const key = d.nomeFornecedor || 'Sem nome'
-      acc[key] = (acc[key] || 0) + d.valorLiquido
-      return acc
-    }, {} as Record<string, number>)
-  ).sort(([, a], [, b]) => b - a).slice(0, 5)
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-gray-500">Total de despesas em {ano}</p>
-          <p className="text-2xl font-bold text-blue-700">{formatarMoeda(totalGasto)}</p>
+          <p className="text-2xl font-bold text-blue-700">
+            {resumo ? formatarMoeda(resumo.total) : erroResumo ? '—' : 'Calculando...'}
+          </p>
+          {resumo && <p className="text-xs text-gray-400">{resumo.quantidade} lançamentos no ano</p>}
         </div>
         <select
           value={ano}
@@ -88,7 +75,7 @@ export default function DespesasTab({ deputadoId, ano, onAnoChange, pagina, onPa
         <div>
           <h3 className="text-sm font-medium text-gray-600 mb-2">Top 5 fornecedores</h3>
           <div className="space-y-1.5 mb-3">
-            {topFornecedores.map(([nome, valor]) => (
+            {topFornecedores.map(({ fornecedor: nome, total: valor }) => (
               <div key={nome} className="flex items-center gap-2">
                 <span className="text-xs text-gray-700 flex-1 truncate" title={nome}>{nome}</span>
                 <span className="text-xs font-medium text-blue-700 whitespace-nowrap">{formatarMoeda(valor)}</span>
