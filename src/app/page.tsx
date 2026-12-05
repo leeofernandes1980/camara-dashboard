@@ -8,24 +8,34 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import VotacaoCard from '@/components/votacoes/VotacaoCard'
 import DeputadoCard from '@/components/deputados/DeputadoCard'
 import ProposicaoCard from '@/components/proposicoes/ProposicaoCard'
-import { fetchDeputados, fetchVotacoes, fetchProposicoes, fetchPartidos } from '@/lib/api'
+import { fetchDeputados, fetchVotacoes, fetchProposicoes, fetchPartidos, fetchTotalVotacoes, fetchTodasVotacoes } from '@/lib/api'
+import { contarResultados, ID_PLENARIO } from '@/lib/votacoes'
 import { data30DiasAtrasISO, dataHojeISO, anoAtual } from '@/lib/utils'
 
 async function HomeContent() {
-  const [resDeputados, resVotacoes, resProposicoes, resPartidos] = await Promise.allSettled([
-    fetchDeputados({ itens: 8 }),
-    fetchVotacoes({ dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO(), itens: 5 }),
-    fetchProposicoes({ ano: anoAtual(), itens: 6, ordem: 'DESC', ordenarPor: 'ano' }),
-    fetchPartidos({ itens: 100 }),
-  ])
+  const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
+  const [resDeputados, resVotacoes, resProposicoes, resPartidos, resTotal, resPlenario] =
+    await Promise.allSettled([
+      fetchDeputados({ itens: 8 }),
+      fetchVotacoes({ ...periodo, itens: 6, ordem: 'DESC', ordenarPor: 'dataHoraRegistro' }),
+      fetchProposicoes({ ano: anoAtual(), itens: 6, ordem: 'DESC', ordenarPor: 'ano' }),
+      fetchPartidos({ itens: 100 }),
+      // Total do período via X-Total-Count (antes contava só os cards baixados)
+      fetchTotalVotacoes(periodo),
+      // A API não filtra por resultado: conta aprovadas/rejeitadas nas votações do Plenário
+      fetchTodasVotacoes({ ...periodo, idOrgao: ID_PLENARIO }),
+    ])
 
   const deputados = resDeputados.status === 'fulfilled' ? resDeputados.value.dados : []
   const votacoes = resVotacoes.status === 'fulfilled' ? resVotacoes.value.dados : []
   const proposicoes = resProposicoes.status === 'fulfilled' ? resProposicoes.value.dados : []
   const totalPartidos = resPartidos.status === 'fulfilled' ? resPartidos.value.dados.length : 0
 
-  const aprovadas = votacoes.filter((v) => v.aprovacao === 1).length
-  const rejeitadas = votacoes.filter((v) => v.aprovacao === 0).length
+  const fmt = (n: number) => n.toLocaleString('pt-BR')
+  const totalVotacoes = resTotal.status === 'fulfilled' ? fmt(resTotal.value) : '—'
+  const resultados = resPlenario.status === 'fulfilled' ? contarResultados(resPlenario.value) : null
+  const aprovadas = resultados ? fmt(resultados.aprovadas) : '—'
+  const rejeitadas = resultados ? fmt(resultados.rejeitadas) : '—'
 
   return (
     <div className="space-y-8">
@@ -39,10 +49,10 @@ async function HomeContent() {
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <StatCard titulo="Deputados Federais" valor={513} icone={Users} cor="blue" />
-        <StatCard titulo="Votações (30 dias)" valor={votacoes.length} icone={Vote} cor="green" />
+        <StatCard titulo="Votações (30 dias)" valor={totalVotacoes} icone={Vote} cor="green" />
         <StatCard titulo="Partidos com bancada" valor={totalPartidos} icone={Building2} cor="purple" />
-        <StatCard titulo="Aprovadas (30 dias)" valor={aprovadas} icone={Vote} cor="green" />
-        <StatCard titulo="Rejeitadas (30 dias)" valor={rejeitadas} icone={Vote} cor="orange" />
+        <StatCard titulo="Aprovadas no Plenário (30 dias)" valor={aprovadas} icone={Vote} cor="green" />
+        <StatCard titulo="Rejeitadas no Plenário (30 dias)" valor={rejeitadas} icone={Vote} cor="orange" />
         <StatCard titulo="Legislatura Atual" valor={57} icone={Calendar} cor="blue" />
       </div>
 

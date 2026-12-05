@@ -7,6 +7,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import VotosChart from '@/components/votacoes/VotosChart'
 import OrientacoesTable from '@/components/votacoes/OrientacoesTable'
 import AvatarImage from '@/components/ui/AvatarImage'
+import { alinhamento, alinhamentoPorPartido, contarPlacar, mapaOrientacoes, placarDaVotacao } from '@/lib/votacoes'
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -26,39 +27,16 @@ async function VotacaoContent({ id }: { id: string }) {
   const orientacoes = resOrientacoes.status === 'fulfilled' ? resOrientacoes.value.dados : []
   const aprovado = votacao.aprovacao === 1
 
-  // Mapa siglaPartido/bloco → orientação
-  const oriMap: Record<string, string> = {}
-  for (const o of orientacoes) {
-    oriMap[o.siglaPartidoBloco] = o.orientacao
-  }
+  // Placar: contado dos votos nominais (a API não envia mais votosSim/votosNao);
+  // sem votos nominais, usa o placar escrito na descrição, se houver.
+  const placar = votos.length > 0
+    ? contarPlacar(votos)
+    : placarDaVotacao(votacao) ?? { sim: 0, nao: 0, outros: 0 }
 
-  const getAlinhamento = (tipoVoto: string | undefined, siglaPartido: string | undefined): boolean | null => {
-    if (!tipoVoto || !siglaPartido) return null
-    const ori = oriMap[siglaPartido]
-    if (!ori || ori === 'Liberado') return null
-    return tipoVoto.toLowerCase() === ori.toLowerCase()
-  }
-
-  // Disciplina por partido
-  const discMap: Record<string, { alinhados: number; divergentes: number }> = {}
-  for (const v of votos) {
-    const partido = v.deputado_?.siglaPartido
-    if (!partido) continue
-    const ali = getAlinhamento(v.tipoVoto, partido)
-    if (ali === null) continue
-    if (!discMap[partido]) discMap[partido] = { alinhados: 0, divergentes: 0 }
-    if (ali) discMap[partido].alinhados++
-    else discMap[partido].divergentes++
-  }
-  const disciplinaPartidos = Object.entries(discMap)
-    .map(([partido, d]) => ({
-      partido,
-      total: d.alinhados + d.divergentes,
-      alinhados: d.alinhados,
-      pct: (d.alinhados / (d.alinhados + d.divergentes)) * 100,
-    }))
-    .filter(p => p.total >= 3)
-    .sort((a, b) => a.pct - b.pct)
+  const oriMap = mapaOrientacoes(orientacoes)
+  const getAlinhamento = (tipoVoto: string | undefined, siglaPartido: string | undefined) =>
+    alinhamento(tipoVoto, siglaPartido, oriMap)
+  const disciplinaPartidos = alinhamentoPorPartido(votos, oriMap)
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -76,15 +54,15 @@ async function VotacaoContent({ id }: { id: string }) {
 
         <div className="mt-6 flex flex-wrap gap-6 items-center">
           <div className="text-center">
-            <p className="text-3xl font-bold text-green-600">{votacao.votosSim ?? 0}</p>
+            <p className="text-3xl font-bold text-green-600">{placar.sim}</p>
             <p className="text-xs text-gray-500 mt-1">Sim</p>
           </div>
           <div className="text-center">
-            <p className="text-3xl font-bold text-red-600">{votacao.votosNao ?? 0}</p>
+            <p className="text-3xl font-bold text-red-600">{placar.nao}</p>
             <p className="text-xs text-gray-500 mt-1">Não</p>
           </div>
           <div className="text-center">
-            <p className="text-3xl font-bold text-yellow-600">{votacao.votosOutros ?? 0}</p>
+            <p className="text-3xl font-bold text-yellow-600">{placar.outros}</p>
             <p className="text-xs text-gray-500 mt-1">Outros</p>
           </div>
         </div>
@@ -93,7 +71,7 @@ async function VotacaoContent({ id }: { id: string }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <h2 className="text-lg font-semibold text-gray-800 mb-4">Resultado dos Votos</h2>
-          <VotosChart sim={votacao.votosSim ?? 0} nao={votacao.votosNao ?? 0} outros={votacao.votosOutros ?? 0} />
+          <VotosChart sim={placar.sim} nao={placar.nao} outros={placar.outros} />
         </div>
 
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">

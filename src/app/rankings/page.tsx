@@ -1,7 +1,8 @@
 export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
-import { fetchTodosDeputados, fetchProposicoes, fetchVotacoes } from '@/lib/api'
+import { fetchTodosDeputados, fetchProposicoes, fetchTodasVotacoes } from '@/lib/api'
+import { contarResultados, ID_PLENARIO, placarDaVotacao } from '@/lib/votacoes'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import GastosRankingLoader from '@/components/rankings/GastosRankingLoader'
 import RankingTable, { type RankingItem } from '@/components/rankings/RankingTable'
@@ -12,15 +13,17 @@ import { Trophy, TrendingUp, FileText, Vote, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 
 async function RankingsContent() {
+  const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
   const [resDeputados, resProposicoes, resVotacoes] = await Promise.allSettled([
     fetchTodosDeputados(),
     fetchProposicoes({ itens: 100, ordem: 'DESC', ordenarPor: 'ano' }),
-    fetchVotacoes({ dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO(), itens: 100 }),
+    // Plenário (idOrgao 180): é onde ocorrem as votações nominais com placar
+    fetchTodasVotacoes({ ...periodo, idOrgao: ID_PLENARIO }),
   ])
 
   const deputados = resDeputados.status === 'fulfilled' ? resDeputados.value : []
   const proposicoes = resProposicoes.status === 'fulfilled' ? resProposicoes.value.dados : []
-  const votacoes = resVotacoes.status === 'fulfilled' ? resVotacoes.value.dados : []
+  const votacoes = resVotacoes.status === 'fulfilled' ? resVotacoes.value : []
 
   // ── Ranking de Partidos por Bancada ─────────────────────
   const bancadaMapa: Record<string, { total: number; ufs: Set<string>; nome: string }> = {}
@@ -61,13 +64,13 @@ async function RankingsContent() {
     })
 
   // ── Aprovação em Votações (30 dias) ─────────────────────
-  const aprovadas = votacoes.filter((v) => v.aprovacao === 1).length
-  const rejeitadas = votacoes.filter((v) => v.aprovacao === 0).length
+  const { aprovadas, rejeitadas } = contarResultados(votacoes)
 
   // ── Votações mais disputadas ─────────────────────────────
   const disputadas = votacoes
-    .filter(v => (v.votosSim ?? 0) > 0 || (v.votosNao ?? 0) > 0)
-    .map(v => ({ ...v, margem: Math.abs((v.votosSim ?? 0) - (v.votosNao ?? 0)) }))
+    .map(v => ({ ...v, placar: placarDaVotacao(v) }))
+    .filter((v): v is typeof v & { placar: NonNullable<typeof v.placar> } => v.placar !== null && v.placar.sim + v.placar.nao > 0)
+    .map(v => ({ ...v, margem: Math.abs(v.placar.sim - v.placar.nao) }))
     .sort((a, b) => a.margem - b.margem)
     .slice(0, 10)
 
@@ -103,12 +106,12 @@ async function RankingsContent() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 text-center">
           <Vote className="w-6 h-6 text-green-500 mx-auto mb-2" />
           <p className="text-2xl font-bold text-green-600">{aprovadas}</p>
-          <p className="text-xs text-gray-500 mt-1">Aprovadas (30 dias)</p>
+          <p className="text-xs text-gray-500 mt-1">Aprovadas no Plenário (30 dias)</p>
         </div>
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 text-center">
           <TrendingUp className="w-6 h-6 text-red-500 mx-auto mb-2" />
           <p className="text-2xl font-bold text-red-600">{rejeitadas}</p>
-          <p className="text-xs text-gray-500 mt-1">Rejeitadas (30 dias)</p>
+          <p className="text-xs text-gray-500 mt-1">Rejeitadas no Plenário (30 dias)</p>
         </div>
       </div>
 
@@ -197,7 +200,7 @@ async function RankingsContent() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center gap-2 mb-4">
             <AlertTriangle className="w-5 h-5 text-orange-500" />
-            <h2 className="text-lg font-semibold text-gray-800">Votações Mais Disputadas (últimos 30 dias)</h2>
+            <h2 className="text-lg font-semibold text-gray-800">Votações Mais Disputadas (Plenário, últimos 30 dias)</h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -217,8 +220,8 @@ async function RankingsContent() {
                         {(v.descricao ?? v.proposicaoObjeto ?? 'Sem descrição').slice(0, 70)}
                       </Link>
                     </td>
-                    <td className="px-3 py-2.5 text-center font-semibold text-green-700">{v.votosSim ?? 0}</td>
-                    <td className="px-3 py-2.5 text-center font-semibold text-red-700">{v.votosNao ?? 0}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-green-700">{v.placar.sim}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold text-red-700">{v.placar.nao}</td>
                     <td className="px-3 py-2.5 text-center">
                       <span className="px-2 py-0.5 bg-orange-100 text-orange-700 rounded-full text-xs font-bold">
                         {v.margem}

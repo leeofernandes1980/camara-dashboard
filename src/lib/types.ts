@@ -60,9 +60,10 @@ export interface Votacao {
   proposicaoObjeto: string
   descricao: string
   aprovacao: number
-  votosSim: number
-  votosNao: number
-  votosOutros: number
+  // A API v2 deixou de enviar o placar; ver lib/votacoes.ts (placarDaVotacao / contarPlacar)
+  votosSim?: number
+  votosNao?: number
+  votosOutros?: number
 }
 
 export interface VotacaoDeputado extends Votacao {
@@ -88,8 +89,12 @@ export interface Voto {
 export interface Orientacao {
   codPartidoBloco: string
   siglaPartidoBloco: string
-  codOrientacao: string
-  orientacao: string
+  codOrientacao?: string
+  codTipoLideranca?: string
+  /** Nome atual do campo na API v2 */
+  orientacaoVoto?: string
+  /** Nome antigo, mantido caso a API volte a usá-lo */
+  orientacao?: string
 }
 
 export interface Despesa {

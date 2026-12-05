@@ -25,8 +25,12 @@ export function useVotacoes(filtros: FiltrosVotacoes = {}) {
     setCarregando(true)
     setErro(null)
     try {
-      const data = await fetchVotacoes({ ...filtros, itens: 20 })
-      setVotacoes(data.dados)
+      // A API responde 400 ao parâmetro `aprovacao`: o filtro de resultado é aplicado
+      // aqui, sobre páginas maiores, para a página filtrada não ficar quase vazia.
+      const { aprovacao, ...paraApi } = filtros
+      const filtrarResultado = aprovacao === 0 || aprovacao === 1
+      const data = await fetchVotacoes({ ...paraApi, itens: filtrarResultado ? 100 : 20 })
+      setVotacoes(filtrarResultado ? data.dados.filter((v) => v.aprovacao === aprovacao) : data.dados)
       setTemProxima(data.links.some((l) => l.rel === 'next'))
     } catch (err) {
       setErro((err as Error).message)
