@@ -5,6 +5,7 @@ import { getTodosDeputados, getBatchDespesas } from '@/app/actions'
 import type { Deputado, DeputadoRanking } from '@/lib/types'
 import RankingTable, { type RankingItem } from './RankingTable'
 import { anoAtual } from '@/lib/utils'
+import { NOTA_SINAL_VALOR_LIQUIDO } from '@/lib/despesas'
 import { TrendingUp, Loader2 } from 'lucide-react'
 
 const BATCH = 20
@@ -102,6 +103,7 @@ export default function GastosRankingLoader() {
                 {naoCarregados} deputado(s) ficaram fora porque a API da Câmara não respondeu — use Recarregar para tentar de novo.
               </span>
             )}
+            <span className="block text-xs text-gray-400">{NOTA_SINAL_VALOR_LIQUIDO}</span>
           </p>
           <button
             onClick={() => setRanking([])}

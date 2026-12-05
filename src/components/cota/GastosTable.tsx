@@ -1,6 +1,6 @@
 import type { Despesa } from '@/lib/types'
 import { formatarData, formatarMoeda } from '@/lib/utils'
-import { valorDespesa } from '@/lib/despesas'
+import { valorDespesa, NOTA_SINAL_VALOR_LIQUIDO } from '@/lib/despesas'
 import { ExternalLink } from 'lucide-react'
 
 interface GastosTableProps {
@@ -13,6 +13,7 @@ export default function GastosTable({ despesas }: GastosTableProps) {
   }
 
   return (
+    <div className="space-y-2">
     <div className="overflow-x-auto rounded-lg border border-gray-200">
       <table className="w-full text-sm min-w-[700px]">
         <thead className="bg-gray-50 border-b border-gray-200">
@@ -56,6 +57,8 @@ export default function GastosTable({ despesas }: GastosTableProps) {
           ))}
         </tbody>
       </table>
+    </div>
+    <p className="text-xs text-gray-400">{NOTA_SINAL_VALOR_LIQUIDO}</p>
     </div>
   )
 }

@@ -18,7 +18,7 @@ import type {
   Evento,
   PaginatedResponse,
 } from './types'
-import { somarDespesas } from './despesas'
+import { somarDespesas, contarDivergenciasDocumentoGlosa } from './despesas'
 
 const BASE_URL = 'https://dadosabertos.camara.leg.br/api/v2'
 const defaultHeaders = { Accept: 'application/json' }
@@ -357,6 +357,13 @@ export async function fetchTodasDespesasDeputado(id: number, ano: number, espera
     }
     todas.push(...res.dados)
     if (!res.links.some((l) => l.rel === 'next')) break
+  }
+  // Conferência da regra de sinal contra documento − glosa: só log de servidor, nunca na tela
+  const divergentes = contarDivergenciasDocumentoGlosa(todas)
+  if (divergentes > 0) {
+    console.warn(
+      `[despesas] deputado ${id}, ${ano}: ${divergentes} de ${todas.length} lançamento(s) divergem mais de R$ 1,00 entre valorLiquido corrigido e documento − glosa`
+    )
   }
   return todas
 }

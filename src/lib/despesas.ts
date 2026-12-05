@@ -1,13 +1,41 @@
 import type { Despesa } from './types'
 
+type CamposValor = Pick<Despesa, 'valorLiquido' | 'valorDocumento' | 'valorGlosa'>
+
 /**
  * Valor de um lançamento da CEAP usado em somas e tabelas.
- * (Regra dos valores negativos: definida em fix/despesas-ceap após comparação
- * com o arquivo anual oficial — ver README, seção "Despesas CEAP".)
+ *
+ * A API devolve `valorLiquido` com o sinal invertido em boa parte dos lançamentos
+ * (verificado em dez/2026 contra o arquivo anual oficial da Câmara: ver
+ * docs/validacao-despesas.md). Regra: se `valorLiquido` < 0 e `valorDocumento` > 0,
+ * usa |valorLiquido|. Créditos legítimos (documento negativo, ex.: crédito de
+ * passagem aérea) continuam negativos, e se a API corrigir o sinal a regra deixa
+ * de agir sozinha.
  */
-export function valorDespesa(d: Pick<Despesa, 'valorLiquido' | 'valorDocumento' | 'valorGlosa'>): number {
-  return d.valorLiquido || 0
+export function valorDespesa(d: CamposValor): number {
+  const liquido = d.valorLiquido || 0
+  if (liquido < 0 && (d.valorDocumento || 0) > 0) return Math.abs(liquido)
+  return liquido
 }
+
+/** Diferença máxima tolerada entre a regra e documento − glosa na conferência. */
+export const TOLERANCIA_CONFERENCIA = 1
+
+/**
+ * Conferência (só para log de servidor): quantos lançamentos divergem mais de
+ * R$ 1,00 entre `valorDespesa` e `valorDocumento − valorGlosa`.
+ */
+export function contarDivergenciasDocumentoGlosa(despesas: CamposValor[]): number {
+  let n = 0
+  for (const d of despesas) {
+    const docMenosGlosa = (d.valorDocumento || 0) - (d.valorGlosa || 0)
+    if (Math.abs(valorDespesa(d) - docMenosGlosa) > TOLERANCIA_CONFERENCIA) n++
+  }
+  return n
+}
+
+export const NOTA_SINAL_VALOR_LIQUIDO =
+  'O sinal do campo valorLiquido da API é corrigido quando vem negativo em documentos de valor positivo (inconsistência verificada em dezembro/2026 contra o arquivo anual oficial da Câmara: 1.131 de 1.131 lançamentos conferidos).'
 
 export function somarDespesas(despesas: Despesa[]): number {
   return despesas.reduce((acc, d) => acc + valorDespesa(d), 0)

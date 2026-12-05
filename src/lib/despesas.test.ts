@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resumirDespesas, somarDespesas } from './despesas'
+import { resumirDespesas, somarDespesas, valorDespesa, contarDivergenciasDocumentoGlosa } from './despesas'
 import { fetchDespesasTotalDeputado, fetchTodasDespesasDeputado } from './api'
 import type { Despesa } from './types'
 
@@ -7,6 +7,47 @@ const despesa = (p: Partial<Despesa>) =>
   ({ ano: 2025, mes: 1, tipoDespesa: 'A', nomeFornecedor: 'F', valorDocumento: 0, valorGlosa: 0, valorLiquido: 0, ...p }) as Despesa
 
 const BASE = 'https://dadosabertos.camara.leg.br/api/v2/deputados/1/despesas?ano=2025'
+
+describe('valorDespesa (correção de sinal do valorLiquido)', () => {
+  it('sinal invertido: documento positivo com líquido negativo vira positivo', () => {
+    expect(valorDespesa({ valorDocumento: 750, valorGlosa: 0, valorLiquido: -750 })).toBe(750)
+  })
+
+  it('crédito legítimo (documento negativo) continua negativo', () => {
+    expect(valorDespesa({ valorDocumento: -954.26, valorGlosa: 0, valorLiquido: -954.26 })).toBe(-954.26)
+  })
+
+  it('valor já positivo (API corrigida) é usado como veio', () => {
+    expect(valorDespesa({ valorDocumento: 1469.95, valorGlosa: 0, valorLiquido: 1469.95 })).toBe(1469.95)
+  })
+
+  it('glosa ausente na API: usa o líquido corrigido (3.309,04), não documento − glosa (3.548,49)', () => {
+    expect(valorDespesa({ valorDocumento: 3548.49, valorGlosa: 0, valorLiquido: -3309.04 })).toBe(3309.04)
+  })
+
+  it('trata campos ausentes como zero', () => {
+    expect(valorDespesa({ valorDocumento: 0, valorGlosa: 0, valorLiquido: undefined as unknown as number })).toBe(0)
+  })
+
+  it('somarDespesas aplica a correção em cada lançamento', () => {
+    expect(somarDespesas([
+      despesa({ valorDocumento: 100, valorLiquido: -100 }),
+      despesa({ valorDocumento: -30, valorLiquido: -30 }),
+      despesa({ valorDocumento: 50, valorLiquido: 50 }),
+    ])).toBe(120)
+  })
+})
+
+describe('contarDivergenciasDocumentoGlosa (conferência para log)', () => {
+  it('conta só divergências acima de R$ 1,00', () => {
+    expect(contarDivergenciasDocumentoGlosa([
+      { valorDocumento: 750, valorGlosa: 0, valorLiquido: -750 },
+      { valorDocumento: 100.5, valorGlosa: 0, valorLiquido: 100 },
+      { valorDocumento: 3548.49, valorGlosa: 0, valorLiquido: -3309.04 },
+      { valorDocumento: -30.95, valorGlosa: 0, valorLiquido: -30.95 },
+    ])).toBe(1)
+  })
+})
 
 describe('resumirDespesas', () => {
   it('soma por mês, categoria e fornecedor, ordenando do maior para o menor', () => {
@@ -41,7 +82,7 @@ describe('fetchTodasDespesasDeputado / fetchDespesasTotalDeputado (soma paginada
       ok: true,
       status: 200,
       json: () => Promise.resolve({
-        dados: paginas[p - 1].map((v) => despesa({ valorLiquido: v })),
+        dados: paginas[p - 1].map((v) => despesa({ valorDocumento: v, valorLiquido: v })),
         links: p < paginas.length ? [{ rel: 'next', href: `${BASE}&pagina=${p + 1}` }] : [],
       }),
     }
@@ -58,6 +99,25 @@ describe('fetchTodasDespesasDeputado / fetchDespesasTotalDeputado (soma paginada
     const todas = await fetchTodasDespesasDeputado(1, 2025)
     expect(todas).toHaveLength(4)
     expect(fetchMock.mock.calls.map(([u]) => new URL(u).searchParams.get('pagina'))).toEqual(['1', '2', '3'])
+  })
+
+  it('registra em log de servidor os lançamentos que divergem de documento − glosa', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({
+        dados: [
+          despesa({ valorDocumento: 750, valorLiquido: -750 }),
+          despesa({ valorDocumento: 3548.49, valorLiquido: -3309.04 }),
+        ],
+        links: [],
+      }),
+    })))
+    expect(await fetchDespesasTotalDeputado(7, 2025)).toBeCloseTo(4059.04)
+    expect(aviso).toHaveBeenCalledTimes(1)
+    expect(aviso.mock.calls[0][0]).toContain('deputado 7, 2025: 1 de 2')
+    aviso.mockRestore()
   })
 
   it('soma o ano inteiro, não só a primeira página', async () => {
