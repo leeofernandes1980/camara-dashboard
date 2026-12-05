@@ -140,5 +140,6 @@ export function alinhamentoPorPartido(votos: Voto[], oriMap: Record<string, stri
       return { partido, total, alinhados: d.alinhados, pct: (d.alinhados / total) * 100 }
     })
     .filter((p) => p.total >= minimo)
-    .sort((a, b) => a.pct - b.pct || a.partido.localeCompare(b.partido))
+    // Ordem alfabética: a tela descreve o alinhamento, não classifica partidos
+    .sort((a, b) => a.partido.localeCompare(b.partido, 'pt-BR'))
 }

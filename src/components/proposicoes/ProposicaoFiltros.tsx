@@ -106,7 +106,7 @@ export default function ProposicaoFiltros({
             type="text"
             value={autor}
             onChange={(e) => onAutor(e.target.value)}
-            placeholder="Ex: Lira, Gleisi..."
+            placeholder="Ex: nome do deputado"
             maxLength={100}
             className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />

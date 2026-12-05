@@ -5,12 +5,13 @@ import { fetchTodosDeputados, fetchProposicoes, fetchTodasVotacoes } from '@/lib
 import { contarResultados, ID_PLENARIO, placarDaVotacao } from '@/lib/votacoes'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import RankingDespesas, { anosDoRanking } from '@/components/rankings/RankingDespesas'
-import RankingTable, { type RankingItem } from '@/components/rankings/RankingTable'
 import DistribuicaoPartidosChart from '@/components/analise/DistribuicaoPartidosChart'
 import { data30DiasAtrasISO, dataHojeISO } from '@/lib/utils'
 import type { EstatisticaPartido } from '@/lib/types'
-import { Trophy, TrendingUp, FileText, Vote, AlertTriangle } from 'lucide-react'
+import { Users, FileText, Vote, Scale, ListOrdered, MapPin } from 'lucide-react'
 import Link from 'next/link'
+import FonteDados from '@/components/ui/FonteDados'
+import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
 
 async function RankingsContent({ ano }: { ano: number }) {
   const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
@@ -21,9 +22,15 @@ async function RankingsContent({ ano }: { ano: number }) {
     fetchTodasVotacoes({ ...periodo, idOrgao: ID_PLENARIO }),
   ])
 
-  const deputados = resDeputados.status === 'fulfilled' ? resDeputados.value : []
+  // Sem a lista de deputados não há bancadas nem UFs: vai para a tela de erro
+  if (resDeputados.status === 'rejected') throw resDeputados.reason
+  const deputados = resDeputados.value
   const proposicoes = resProposicoes.status === 'fulfilled' ? resProposicoes.value.dados : []
   const votacoes = resVotacoes.status === 'fulfilled' ? resVotacoes.value : []
+  const falhaVotacoes = resVotacoes.status === 'rejected'
+  const falhaProposicoes = resProposicoes.status === 'rejected'
+  const dataBR = (iso: string) => iso.split('-').reverse().join('/')
+  const periodo30 = `${dataBR(periodo.dataInicio)} a ${dataBR(periodo.dataFim)}`
 
   // ── Ranking de Partidos por Bancada ─────────────────────
   const bancadaMapa: Record<string, { total: number; ufs: Set<string>; nome: string }> = {}
@@ -46,25 +53,8 @@ async function RankingsContent({ ano }: { ano: number }) {
     ufMapa[d.siglaUf].total++
     ufMapa[d.siglaUf].partidos.add(d.siglaPartido)
   }
-  const rankingUF: RankingItem[] = Object.entries(ufMapa)
-    .sort(([, a], [, b]) => b.total - a.total)
-    .slice(0, 27)
-    .map(([uf, v], i) => {
-      const dep = deputados.find((d) => d.siglaUf === uf)
-      return {
-        posicao: i + 1,
-        id: dep?.id ?? i,
-        nome: uf,
-        siglaPartido: `${v.partidos.size} partidos`,
-        siglaUf: uf,
-        urlFoto: '',
-        valor: v.total,
-        tipo: 'numero' as const,
-      }
-    })
-
   // ── Aprovação em Votações (30 dias) ─────────────────────
-  const { aprovadas, rejeitadas } = contarResultados(votacoes)
+  const resultados = falhaVotacoes ? null : contarResultados(votacoes)
 
   // ── Votações mais disputadas ─────────────────────────────
   const disputadas = votacoes
@@ -86,41 +76,40 @@ async function RankingsContent({ ano }: { ano: number }) {
       <div>
         <h1 className="text-2xl font-bold text-gray-800">Rankings & Análises</h1>
         <p className="text-gray-500 mt-1">
-          Comparativos, classificações e estatísticas da legislatura atual
+          Classificações descritivas com dados oficiais da Câmara dos Deputados (legislatura atual)
         </p>
       </div>
+
+      {(falhaVotacoes || falhaProposicoes) && <AvisoApiIndisponivel />}
 
       {/* Cards rápidos */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 text-center">
-          <Trophy className="w-6 h-6 text-yellow-500 mx-auto mb-2" />
+          <Users className="w-6 h-6 text-blue-500 mx-auto mb-2" />
           <p className="text-2xl font-bold text-gray-800">{estatisticasPartido[0]?.sigla ?? '—'}</p>
           <p className="text-xs text-gray-500 mt-1">Maior bancada</p>
           <p className="text-sm text-blue-600 font-medium">{estatisticasPartido[0]?.totalDeputados} dep.</p>
         </div>
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 text-center">
           <FileText className="w-6 h-6 text-blue-500 mx-auto mb-2" />
-          <p className="text-2xl font-bold text-gray-800">{proposicoes.length}</p>
+          <p className="text-2xl font-bold text-gray-800">{falhaProposicoes ? '—' : proposicoes.length}</p>
           <p className="text-xs text-gray-500 mt-1">Proposições recentes</p>
         </div>
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 text-center">
           <Vote className="w-6 h-6 text-green-500 mx-auto mb-2" />
-          <p className="text-2xl font-bold text-green-600">{aprovadas}</p>
+          <p className="text-2xl font-bold text-green-600">{resultados ? resultados.aprovadas : '—'}</p>
           <p className="text-xs text-gray-500 mt-1">Aprovadas no Plenário (30 dias)</p>
         </div>
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 text-center">
-          <TrendingUp className="w-6 h-6 text-red-500 mx-auto mb-2" />
-          <p className="text-2xl font-bold text-red-600">{rejeitadas}</p>
+          <Vote className="w-6 h-6 text-red-500 mx-auto mb-2" />
+          <p className="text-2xl font-bold text-red-600">{resultados ? resultados.rejeitadas : '—'}</p>
           <p className="text-xs text-gray-500 mt-1">Rejeitadas no Plenário (30 dias)</p>
         </div>
       </div>
 
       {/* Gastos CEAP — snapshot diário gerado pelo workflow "Ranking de despesas CEAP" */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <TrendingUp className="w-5 h-5 text-blue-600" />
-          <h2 className="text-lg font-semibold text-gray-800">Ranking de Gastos CEAP</h2>
-        </div>
+        {/* Título (com "parcial, até" no ano corrente) fica no componente: depende da data do snapshot */}
         <Suspense fallback={<LoadingSpinner />}>
           <RankingDespesas ano={ano} />
         </Suspense>
@@ -129,8 +118,11 @@ async function RankingsContent({ ano }: { ano: number }) {
       {/* Ranking bancadas */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center gap-2 mb-4">
-          <Trophy className="w-5 h-5 text-blue-600" />
-          <h2 className="text-lg font-semibold text-gray-800">Ranking de Bancadas</h2>
+          <ListOrdered className="w-5 h-5 text-blue-600" />
+          <div>
+            <h2 className="text-lg font-semibold text-gray-800">Bancadas por número de deputados</h2>
+            <FonteDados periodo={`composição em ${dataBR(periodo.dataFim)}`} />
+          </div>
         </div>
         <DistribuicaoPartidosChart dados={estatisticasPartido} limite={20} />
         <div className="mt-4 overflow-x-auto">
@@ -164,8 +156,11 @@ async function RankingsContent({ ano }: { ano: number }) {
       {/* Ranking por UF */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center gap-2 mb-4">
-          <Trophy className="w-5 h-5 text-green-600" />
-          <h2 className="text-lg font-semibold text-gray-800">Ranking por Estado (UF)</h2>
+          <MapPin className="w-5 h-5 text-blue-600" />
+          <div>
+            <h2 className="text-lg font-semibold text-gray-800">Deputados por estado (UF)</h2>
+            <FonteDados periodo={`composição em ${dataBR(periodo.dataFim)}`} />
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -185,7 +180,7 @@ async function RankingsContent({ ano }: { ano: number }) {
                   <tr key={uf} className="even:bg-gray-50 hover:bg-blue-50/30">
                     <td className="px-3 py-2.5 text-center text-gray-500 font-medium">{i + 1}</td>
                     <td className="px-4 py-2.5 font-semibold text-gray-800">{uf}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold text-green-700">{v.total}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-blue-700">{v.total}</td>
                     <td className="px-4 py-2.5 text-right text-gray-600">
                       {((v.total / deputados.length) * 100).toFixed(1)}%
                     </td>
@@ -201,8 +196,11 @@ async function RankingsContent({ ano }: { ano: number }) {
       {disputadas.length > 0 && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center gap-2 mb-4">
-            <AlertTriangle className="w-5 h-5 text-orange-500" />
-            <h2 className="text-lg font-semibold text-gray-800">Votações Mais Disputadas (Plenário, últimos 30 dias)</h2>
+            <Scale className="w-5 h-5 text-blue-600" />
+            <div>
+              <h2 className="text-lg font-semibold text-gray-800">Votações com menor margem entre Sim e Não (Plenário)</h2>
+              <FonteDados periodo={periodo30} observacao="votações nominais" />
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -216,7 +214,7 @@ async function RankingsContent({ ano }: { ano: number }) {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {disputadas.map((v) => (
-                  <tr key={v.id} className="even:bg-gray-50 hover:bg-orange-50/30">
+                  <tr key={v.id} className="even:bg-gray-50 hover:bg-blue-50/30">
                     <td className="px-4 py-2.5">
                       <Link href={`/votacoes/${v.id}`} className="text-blue-700 hover:underline text-xs font-medium">
                         {(v.descricao ?? v.proposicaoObjeto ?? 'Sem descrição').slice(0, 70)}
@@ -225,7 +223,7 @@ async function RankingsContent({ ano }: { ano: number }) {
                     <td className="px-3 py-2.5 text-center font-semibold text-green-700">{v.placar.sim}</td>
                     <td className="px-3 py-2.5 text-center font-semibold text-red-700">{v.placar.nao}</td>
                     <td className="px-3 py-2.5 text-center">
-                      <span className="px-2 py-0.5 bg-orange-100 text-orange-700 rounded-full text-xs font-bold">
+                      <span className="px-2 py-0.5 bg-gray-100 text-gray-700 rounded-full text-xs font-bold">
                         {v.margem}
                       </span>
                     </td>
@@ -242,7 +240,10 @@ async function RankingsContent({ ano }: { ano: number }) {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center gap-2 mb-4">
             <FileText className="w-5 h-5 text-blue-600" />
-            <h2 className="text-lg font-semibold text-gray-800">Proposições por Tipo (recentes)</h2>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-800">Proposições por tipo</h2>
+              <FonteDados periodo={`as ${proposicoes.length} proposições mais recentes`} />
+            </div>
           </div>
           <div className="space-y-2.5">
             {tipoRanking.map(([tipo, count]) => (

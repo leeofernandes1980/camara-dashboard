@@ -8,6 +8,11 @@ const rotulos: Record<string, string> = {
   '': 'Home',
   deputados: 'Deputados',
   votacoes: 'Votações',
+  proposicoes: 'Proposições',
+  partidos: 'Partidos',
+  rankings: 'Rankings',
+  analise: 'Análise',
+  remuneracao: 'Remuneração',
   'cota-parlamentar': 'Cota Parlamentar',
 }
 
@@ -16,7 +21,8 @@ export default function Header() {
   const segmentos = pathname.split('/').filter(Boolean)
 
   return (
-    <header className="bg-white border-b border-gray-200 shadow-sm px-6 py-4 flex items-center gap-2">
+    // pl-16 no celular: deixa espaço para o botão fixo do menu (Sidebar), que antes cobria o breadcrumb
+    <header className="bg-white border-b border-gray-200 shadow-sm pl-16 pr-6 lg:px-6 py-4 flex items-center gap-2 min-w-0 overflow-x-auto">
       <Link href="/" className="text-sm text-gray-500 hover:text-blue-600 transition-colors">
         Home
       </Link>

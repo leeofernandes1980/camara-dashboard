@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
+import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
+import { tratarFalhaPrincipal } from '@/lib/erros-pagina'
 import Link from 'next/link'
 import { fetchPartido, fetchMembrosPartido } from '@/lib/api'
 import { Users, MapPin } from 'lucide-react'
@@ -22,7 +24,7 @@ async function PartidoContent({ id }: { id: number }) {
     fetchMembrosPartido(id, { itens: 100 }),
   ])
 
-  if (resPartido.status === 'rejected') notFound()
+  if (resPartido.status === 'rejected') tratarFalhaPrincipal(resPartido.reason)
 
   const partido = resPartido.value.dados
   const membrosRaw: Deputado[] = resMembros.status === 'fulfilled' ? resMembros.value.dados : []
@@ -39,6 +41,7 @@ async function PartidoContent({ id }: { id: number }) {
 
   return (
     <div className="space-y-6 max-w-5xl">
+      {resMembros.status === 'rejected' && <AvisoApiIndisponivel />}
       {/* Header */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center gap-4 mb-4">

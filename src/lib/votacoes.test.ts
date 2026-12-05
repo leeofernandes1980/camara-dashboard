@@ -132,4 +132,10 @@ describe('alinhamentoPorPartido', () => {
     const res = alinhamentoPorPartido(votos, { PL: 'Não', PSB: 'Sim' })
     expect(res).toEqual([{ partido: 'PL', total: 4, alinhados: 3, pct: 75 }])
   })
+
+  it('ordena os partidos em ordem alfabética, não por percentual', () => {
+    const votos = ['PT', 'PT', 'PT', 'NOVO', 'NOVO', 'NOVO'].map((p, i) => voto(i === 0 ? 'Não' : 'Sim', p))
+    const res = alinhamentoPorPartido(votos, { PT: 'Sim', NOVO: 'Sim' })
+    expect(res.map((p) => p.partido)).toEqual(['NOVO', 'PT'])
+  })
 })

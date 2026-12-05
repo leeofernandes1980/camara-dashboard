@@ -2,7 +2,6 @@ import Link from 'next/link'
 import AvatarImage from '@/components/ui/AvatarImage'
 import Badge from '@/components/ui/Badge'
 import { formatarMoeda } from '@/lib/utils'
-import { Medal } from 'lucide-react'
 
 export interface RankingItem {
   posicao: number
@@ -18,13 +17,6 @@ export interface RankingItem {
 interface RankingTableProps {
   items: RankingItem[]
   titulo?: string
-}
-
-const medalCor = (pos: number) => {
-  if (pos === 1) return 'text-yellow-500'
-  if (pos === 2) return 'text-gray-400'
-  if (pos === 3) return 'text-amber-600'
-  return 'text-gray-300'
 }
 
 export default function RankingTable({ items, titulo }: RankingTableProps) {
@@ -49,11 +41,8 @@ export default function RankingTable({ items, titulo }: RankingTableProps) {
           {items.map((item) => (
             <tr key={item.id} className="even:bg-gray-50 hover:bg-blue-50/40">
               <td className="px-3 py-3 text-center">
-                {item.posicao <= 3 ? (
-                  <Medal className={`w-5 h-5 mx-auto ${medalCor(item.posicao)}`} />
-                ) : (
-                  <span className="text-gray-400 font-medium">{item.posicao}</span>
-                )}
+                {/* Posição numérica simples: sem medalhas, para não tratar valores como premiação */}
+                <span className="text-gray-500 font-medium">{item.posicao}</span>
               </td>
               <td className="px-4 py-3">
                 <Link href={`/deputados/${item.id}`} className="flex items-center gap-2 hover:text-blue-600">

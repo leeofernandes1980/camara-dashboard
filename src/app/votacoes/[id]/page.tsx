@@ -1,5 +1,7 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
+import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
+import { tratarFalhaPrincipal } from '@/lib/erros-pagina'
 import { fetchVotacao, fetchVotos, fetchOrientacoes } from '@/lib/api'
 import { formatarData, corVoto } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
@@ -20,7 +22,7 @@ async function VotacaoContent({ id }: { id: string }) {
     fetchOrientacoes(id),
   ])
 
-  if (resVotacao.status === 'rejected') notFound()
+  if (resVotacao.status === 'rejected') tratarFalhaPrincipal(resVotacao.reason)
 
   const votacao = resVotacao.value.dados
   const votos = resVotos.status === 'fulfilled' ? resVotos.value.dados : []
@@ -40,6 +42,7 @@ async function VotacaoContent({ id }: { id: string }) {
 
   return (
     <div className="space-y-6 max-w-5xl">
+      {(resVotos.status === 'rejected' || resOrientacoes.status === 'rejected') && <AvisoApiIndisponivel />}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-start gap-3 mb-4">
           <Badge texto={aprovado ? 'Aprovado' : 'Rejeitado'} cor={aprovado ? 'green' : 'red'} />
@@ -82,20 +85,23 @@ async function VotacaoContent({ id }: { id: string }) {
 
       {disciplinaPartidos.length > 0 && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-800 mb-4">Disciplina Partidária</h2>
-          <p className="text-xs text-gray-400 mb-4">Partidos ordenados do menos para o mais disciplinado (min. 3 votos contabilizados)</p>
+          <h2 className="text-lg font-semibold text-gray-800 mb-1">Alinhamento à orientação da bancada</h2>
+          <p className="text-xs text-gray-500 mb-4">
+            Percentual dos votos de cada partido iguais à orientação registrada pela sua bancada ou federação
+            (mín. 3 votos). Partidos em blocos sem orientação própria não aparecem. Ordem alfabética.
+          </p>
           <div className="space-y-2">
             {disciplinaPartidos.map(p => (
               <div key={p.partido} className="flex items-center gap-3">
                 <span className="text-sm font-semibold text-gray-800 w-16">{p.partido}</span>
                 <div className="flex-1 bg-gray-200 rounded-full h-2.5">
                   <div
-                    className={`h-2.5 rounded-full ${p.pct >= 80 ? 'bg-green-500' : p.pct >= 50 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                    className="h-2.5 rounded-full bg-blue-600"
                     style={{ width: `${p.pct}%` }}
                   />
                 </div>
                 <span className="text-xs text-gray-500 w-28 text-right">
-                  {p.alinhados}/{p.total} ({p.pct.toFixed(0)}% alinhado)
+                  {p.alinhados}/{p.total} ({p.pct.toFixed(0)}%)
                 </span>
               </div>
             ))}
@@ -116,7 +122,7 @@ async function VotacaoContent({ id }: { id: string }) {
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase">Partido</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase">UF</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase">Voto</th>
-                  <th className="text-center px-4 py-3 text-xs font-semibold text-gray-600 uppercase">Disciplina</th>
+                  <th className="text-center px-4 py-3 text-xs font-semibold text-gray-600 uppercase">Orientação da bancada</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -143,9 +149,9 @@ async function VotacaoContent({ id }: { id: string }) {
                         {ali === null ? (
                           <span className="text-gray-300 text-xs">—</span>
                         ) : ali ? (
-                          <span className="text-green-600 text-xs font-semibold">Alinhado</span>
+                          <span className="text-gray-700 text-xs">Seguiu a orientação</span>
                         ) : (
-                          <span className="text-red-600 text-xs font-semibold">Divergiu</span>
+                          <span className="text-gray-700 text-xs">Votou diferente da orientação</span>
                         )}
                       </td>
                     </tr>
