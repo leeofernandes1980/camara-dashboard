@@ -18,7 +18,7 @@ import type {
   Evento,
   PaginatedResponse,
 } from './types'
-import { somarDespesas, contarDivergenciasDocumentoGlosa } from './despesas'
+import { contarDivergenciasDocumentoGlosa } from './despesas'
 
 const BASE_URL = 'https://dadosabertos.camara.leg.br/api/v2'
 const defaultHeaders = { Accept: 'application/json' }
@@ -366,15 +366,6 @@ export async function fetchTodasDespesasDeputado(id: number, ano: number, espera
     )
   }
   return todas
-}
-
-/** Soma do ano inteiro; `null` se a API falhar (não confundir falha com gasto zero). */
-export async function fetchDespesasTotalDeputado(id: number, ano: number, esperaMs?: number): Promise<number | null> {
-  try {
-    return somarDespesas(await fetchTodasDespesasDeputado(id, ano, esperaMs))
-  } catch {
-    return null
-  }
 }
 
 export async function fetchTodosDeputadosFiltrados(params: {

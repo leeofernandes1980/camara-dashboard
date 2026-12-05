@@ -69,7 +69,7 @@ camara-dashboard/
     │   ├── remuneracao/page.tsx
     │   ├── cota-parlamentar/page.tsx
     │   ├── analise/page.tsx        # Composição por gênero real via API
-    │   └── rankings/page.tsx       # CEAP + votações disputadas + tipo
+    │   └── rankings/page.tsx       # CEAP (snapshot diário) + votações disputadas + tipo
     ├── lib/
     │   ├── types.ts
     │   ├── api.ts
@@ -92,7 +92,7 @@ camara-dashboard/
         ├── cota/            GastosTable, GastosChart, CotatFiltros
         ├── analise/         DistribuicaoPartidosChart, DistribuicaoEstadosChart
         ├── remuneracao/     CeapDeputadoSearch
-        └── rankings/        RankingTable, GastosRankingLoader
+        └── rankings/        RankingTable, RankingDespesas, SeletorAnoRanking
 ```
 
 ---
@@ -150,7 +150,7 @@ Logo, líder da bancada, distribuição por UF, grid de todos os membros (com de
   - Breakdown por região geográfica
 
 ### `/rankings` — Rankings
-- **CEAP Top 50** — carregamento em lotes de 20 via Server Actions com barra de progresso
+- **CEAP Top 50** — lido de um snapshot JSON por ano, gerado diariamente por GitHub Actions (ver "Ranking de despesas CEAP" abaixo); escolha do ano por `?ano=`
 - **Bancadas** — deputados por partido
 - **UFs** — representação por estado
 - **Votações Mais Disputadas** — menores margens |Sim − Não|, link para cada votação
@@ -164,14 +164,23 @@ Busca por deputado e ano. Gráfico mensal e tabela detalhada com link do comprov
 
 ---
 
+## Ranking de despesas CEAP
+
+O ranking anual não é calculado durante a visita: gerar um ano completo leva cerca de 3 minutos (≈ 2.500 requisições) e a API da Câmara limita a taxa (HTTP 429), o que deixava deputados de fora em produção.
+
+- **Geração** — `scripts/ranking/gerar-snapshot.ts` (`npx tsx scripts/ranking/gerar-snapshot.ts --saida <dir> --anos 2025`): concorrência limitada (6), até 4 tentativas com espera exponencial + jitter, respeitando `Retry-After`, timeout de 15 s por requisição. Usa a mesma regra de valor do painel (`valorDespesa`).
+- **Snapshot** — um JSON por ano, só com dados agregados por deputado (id, nome, partido, UF, foto, total, quantidade de lançamentos); o de 2025 tem ~88 KB (88.251 bytes).
+- **Completo ou nada** — se algum deputado continuar faltando após as repetições, o ano falha e o snapshot anterior é mantido. Só na primeiríssima geração de um ano (sem snapshot anterior) ele é publicado com `completo: false`, e a página mostra o aviso de incompleto.
+- **Agenda** (`.github/workflows/ranking-despesas.yml`) — diário às 06:00 de Brasília (ano atual e anterior), mensal (2019 até o ano atual − 2) e disparo manual. Em pull requests roda só a geração, sem gravar.
+- **Publicação** — só o job `publicar` tem `contents: write`, e ele grava apenas na branch `dados-ranking` (sem deploy na Vercel, via `git.deploymentEnabled`).
+- **Leitura** — a página lê `raw.githubusercontent.com/.../dados-ranking/ranking/<ano>.json` com revalidação de 1 h. Mostra "Atualizado em" e, se o snapshot tiver mais de 3 dias, o aviso "Dados de DD/MM/AAAA". Sem snapshot: "Ranking temporariamente indisponível".
+
 ## Server Actions (`src/app/actions.ts`)
 
 Permitem que componentes Client chamem funções que executam **no servidor**, evitando CORS e rate-limit da API quando chamada do browser.
 
 | Função | Retorno | Uso |
 |---|---|---|
-| `getTodosDeputados()` | `Deputado[]` | Loop paginado — ~6 req, 513 dep. |
-| `getBatchDespesas(ids, ano)` | `Record<number, number>` ou `null` por deputado | Soma CEAP do ano (todas as páginas) de um lote em paralelo; `null` quando a API falha |
 | `buscarDeputados(nome)` | `Deputado[]` | Autocomplete por nome |
 | `getCeapResumo(id, ano)` | `{ total, quantidade, porMes, porCategoria, porFornecedor }` | Resumo anual (todas as páginas) usado no perfil, na Cota Parlamentar e na Remuneração |
 
@@ -202,7 +211,6 @@ Chamadas com cache usam `cache: 'force-cache'` + `next: { revalidate }` (no Verc
 | `fetchDeputado(id)` | Detalhes completos |
 | `fetchDespesasDeputado(id, params?)` | Despesas CEAP paginadas |
 | `fetchTodasDespesasDeputado(id, ano)` | Todos os lançamentos do ano (segue o link `next`, páginas em sequência, uma nova tentativa por página) |
-| `fetchDespesasTotalDeputado(id, ano)` | Soma total do ano (todas as páginas) |
 | `fetchDiscursosDeputado(id, params?)` | Discursos |
 | `fetchOrgaosDeputado(id)` | Comissões |
 | `fetchProposicoesDeputado(id, params?)` | Proposições por autor |
@@ -343,7 +351,7 @@ images: {
 
 | Limitação | Detalhe |
 |---|---|
-| Rankings CEAP | 513 deputados × todas as páginas de despesas, em lotes de 20 via Server Actions — pode levar alguns minutos sem cache |
+| Rankings CEAP | Gerar o ano completo exige ~2.500 requisições (513 deputados × todas as páginas) e leva ~3 min; a API responde 429 sob carga. Por isso o ranking é um snapshot diário (GitHub Actions), não calculado na visita |
 | Sinal do `valorLiquido` (CEAP) | A API devolve o valor líquido negativo em documentos de valor positivo; o painel usa o valor absoluto nesses casos e mantém negativos os créditos legítimos (documento negativo). Validação contra o arquivo anual oficial em [docs/validacao-despesas.md](docs/validacao-despesas.md) |
 | Fotos e logos | API frequentemente retorna 403 — tratado com fallback automático |
 | Votações — janela máxima | API rejeita > ~90 dias; sistema limita a 88 dias com aviso |

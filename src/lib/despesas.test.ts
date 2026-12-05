@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resumirDespesas, somarDespesas, valorDespesa, contarDivergenciasDocumentoGlosa } from './despesas'
-import { fetchDespesasTotalDeputado, fetchTodasDespesasDeputado } from './api'
+import { fetchTodasDespesasDeputado } from './api'
 import type { Despesa } from './types'
 
 const despesa = (p: Partial<Despesa>) =>
@@ -73,8 +73,11 @@ describe('resumirDespesas', () => {
   })
 })
 
-describe('fetchTodasDespesasDeputado / fetchDespesasTotalDeputado (soma paginada)', () => {
+describe('fetchTodasDespesasDeputado (soma paginada)', () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  const totalDoAno = async (id: number, ano: number, esperaMs?: number) =>
+    somarDespesas(await fetchTodasDespesasDeputado(id, ano, esperaMs))
 
   const resposta = (url: string, paginas: number[][]) => {
     const p = Number(new URL(url).searchParams.get('pagina') ?? 1)
@@ -114,7 +117,7 @@ describe('fetchTodasDespesasDeputado / fetchDespesasTotalDeputado (soma paginada
         links: [],
       }),
     })))
-    expect(await fetchDespesasTotalDeputado(7, 2025)).toBeCloseTo(4059.04)
+    expect(await totalDoAno(7, 2025)).toBeCloseTo(4059.04)
     expect(aviso).toHaveBeenCalledTimes(1)
     expect(aviso.mock.calls[0][0]).toContain('deputado 7, 2025: 1 de 2')
     aviso.mockRestore()
@@ -122,7 +125,7 @@ describe('fetchTodasDespesasDeputado / fetchDespesasTotalDeputado (soma paginada
 
   it('soma o ano inteiro, não só a primeira página', async () => {
     mockPaginas([[100, 200], [300], [400]])
-    expect(await fetchDespesasTotalDeputado(1, 2025)).toBe(1000)
+    expect(await totalDoAno(1, 2025)).toBe(1000)
   })
 
   it('tenta de novo uma página que falhou', async () => {
@@ -136,13 +139,13 @@ describe('fetchTodasDespesasDeputado / fetchDespesasTotalDeputado (soma paginada
       return Promise.resolve(resposta(url, paginas))
     })
     vi.stubGlobal('fetch', fetchMock)
-    expect(await fetchDespesasTotalDeputado(1, 2025, 0)).toBe(150)
+    expect(await totalDoAno(1, 2025, 0)).toBe(150)
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
-  it('devolve null (e não 0) quando a API falha de novo', async () => {
+  it('rejeita (e não devolve 0) quando a API falha de novo', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) })))
-    expect(await fetchDespesasTotalDeputado(1, 2025, 0)).toBeNull()
+    await expect(totalDoAno(1, 2025, 0)).rejects.toThrow()
   })
 })
 
