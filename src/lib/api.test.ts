@@ -1,10 +1,13 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { ApiCamaraError, isNaoEncontrado, MENSAGEM_API_INDISPONIVEL } from './erros'
 import {
   fetchDeputados,
   fetchTodosDeputados,
   fetchDespesasDeputado,
   fetchTotalVotacoes,
   fetchTodasVotacoes,
+  fetchVotacao,
+  TIMEOUT_MS,
 } from './api'
 
 function mockFetchOnce(body: unknown, ok = true, status = 200) {
@@ -41,10 +44,15 @@ describe('fetchDeputados', () => {
     expect(res.dados).toEqual(dados)
   })
 
-  it('lança erro descritivo quando a resposta não é ok', async () => {
+  it('lança ApiCamaraError com mensagem amigável e contexto técnico no detalhe', async () => {
     vi.stubGlobal('fetch', mockFetchOnce({}, false, 500))
 
-    await expect(fetchDeputados()).rejects.toThrow('Falha ao buscar deputados')
+    const err = await fetchDeputados().catch((e) => e)
+    expect(err).toBeInstanceOf(ApiCamaraError)
+    expect(err.message).toBe(MENSAGEM_API_INDISPONIVEL)
+    expect(err.message).not.toContain('http')
+    expect(err.status).toBe(500)
+    expect(err.detalhe).toContain('Falha ao buscar deputados')
   })
 })
 
@@ -105,7 +113,52 @@ describe('fetchTotalVotacoes', () => {
 
   it('falha quando o cabeçalho não vem (em vez de mostrar 0)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(resposta(null)))
-    await expect(fetchTotalVotacoes({})).rejects.toThrow('Falha ao contar votações')
+    const err = await fetchTotalVotacoes({}).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiCamaraError)
+    expect(err.detalhe).toContain('Falha ao contar votações')
+  })
+})
+
+describe('timeout e classificação de erros', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it(`aborta a chamada após ${TIMEOUT_MS / 1000}s e lança erro do tipo timeout`, async () => {
+    vi.useFakeTimers()
+    // fetch que só termina quando o sinal de abort dispara (API travada)
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_, rejeitar) => {
+      init.signal?.addEventListener('abort', () => rejeitar(new DOMException('aborted', 'AbortError')))
+    })))
+
+    const promessa = fetchVotacao('1-1').catch((e) => e)
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1)
+    let terminou = false
+    void promessa.then(() => { terminou = true })
+    await Promise.resolve()
+    expect(terminou).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    const err = await promessa
+    expect(err).toBeInstanceOf(ApiCamaraError)
+    expect(err.tipo).toBe('timeout')
+    expect(err.message).toBe(MENSAGEM_API_INDISPONIVEL)
+  })
+
+  it('falha de rede vira ApiCamaraError do tipo rede', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('fetch failed')))
+    const err = await fetchVotacao('1-1').catch((e) => e)
+    expect(err).toBeInstanceOf(ApiCamaraError)
+    expect(err.tipo).toBe('rede')
+  })
+
+  it('isNaoEncontrado só é verdadeiro quando a API respondeu 404', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
+      .mockResolvedValueOnce({ ok: false, status: 503, json: () => Promise.resolve({}) }))
+    expect(isNaoEncontrado(await fetchVotacao('1-1').catch((e) => e))).toBe(true)
+    expect(isNaoEncontrado(await fetchVotacao('1-1').catch((e) => e))).toBe(false)
   })
 })
 

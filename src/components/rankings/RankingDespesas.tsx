@@ -1,5 +1,7 @@
+import { Receipt } from 'lucide-react'
 import RankingTable, { type RankingItem } from './RankingTable'
 import SeletorAnoRanking from './SeletorAnoRanking'
+import FonteDados from '@/components/ui/FonteDados'
 import { NOTA_SINAL_VALOR_LIQUIDO } from '@/lib/despesas'
 import { buscarSnapshot, formatarDataBR, formatarDataHoraBR, snapshotDesatualizado } from '@/lib/ranking/leitura'
 import { anoAtual } from '@/lib/utils'
@@ -10,6 +12,18 @@ export function anosDoRanking(): number[] {
   return Array.from({ length: anoAtual() - ANO_INICIAL_RANKING + 1 }, (_, i) => anoAtual() - i)
 }
 
+function Titulo({ ano, parcialAte }: { ano: number; parcialAte?: string }) {
+  return (
+    <div className="flex items-center gap-2 mb-4">
+      <Receipt className="w-5 h-5 text-blue-600" />
+      <h2 className="text-lg font-semibold text-gray-800">
+        Maiores despesas CEAP registradas em {ano}
+        {parcialAte && <span className="ml-2 text-sm font-normal text-gray-500">(parcial, até {parcialAte})</span>}
+      </h2>
+    </div>
+  )
+}
+
 /** Ranking anual de despesas CEAP lido de um snapshot gerado diariamente (GitHub Actions). */
 export default async function RankingDespesas({ ano }: { ano: number }) {
   const snapshot = await buscarSnapshot(ano)
@@ -17,13 +31,18 @@ export default async function RankingDespesas({ ano }: { ano: number }) {
 
   if (!snapshot) {
     return (
-      <div className="flex flex-col items-center gap-4 py-10">
-        <p className="text-sm text-gray-600">Ranking temporariamente indisponível.</p>
-        <SeletorAnoRanking ano={ano} anos={anos} />
-      </div>
+      <>
+        <Titulo ano={ano} />
+        <div className="flex flex-col items-center gap-4 py-10">
+          <p className="text-sm text-gray-600">Ranking temporariamente indisponível.</p>
+          <SeletorAnoRanking ano={ano} anos={anos} />
+        </div>
+      </>
     )
   }
 
+  const corrente = snapshot.ano === anoAtual()
+  const ate = formatarDataBR(snapshot.geradoEm)
   const items: RankingItem[] = snapshot.deputados.slice(0, 50).map((d, i) => ({
     posicao: i + 1,
     id: d.id,
@@ -37,31 +56,36 @@ export default async function RankingDespesas({ ano }: { ano: number }) {
   const faltaram = snapshot.deputadosTotal - snapshot.deputadosAnalisados
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="text-sm text-gray-500 space-y-0.5">
-          <p>
-            Top 50 maiores gastos CEAP em <strong>{snapshot.ano}</strong> — {snapshot.deputadosAnalisados} deputados
-            analisados
-          </p>
-          <p className="text-xs text-gray-400">
-            Atualizado em {formatarDataHoraBR(snapshot.geradoEm)}
-            {snapshotDesatualizado(snapshot.geradoEm) && (
-              <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
-                Dados de {formatarDataBR(snapshot.geradoEm)}
-              </span>
-            )}
-          </p>
-          {!snapshot.completo && faltaram > 0 && (
-            <p className="text-amber-700">
-              {faltaram} deputado(s) ficaram fora porque a API da Câmara não respondeu durante a geração.
+    <>
+      <Titulo ano={snapshot.ano} parcialAte={corrente ? ate : undefined} />
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="text-sm text-gray-500 space-y-0.5">
+            <p>
+              50 maiores totais de despesas CEAP registradas em <strong>{snapshot.ano}</strong> —{' '}
+              {snapshot.deputadosAnalisados} deputados analisados
             </p>
-          )}
-          <p className="text-xs text-gray-400">{NOTA_SINAL_VALOR_LIQUIDO}</p>
+            <FonteDados
+              periodo={corrente ? `01/01/${snapshot.ano} a ${ate}` : `01/01 a 31/12/${snapshot.ano}`}
+              observacao="valores reembolsados pela cota parlamentar; não indicam irregularidade"
+            />
+            <p className="text-xs text-gray-400">
+              Atualizado em {formatarDataHoraBR(snapshot.geradoEm)} (horário de Brasília)
+              {snapshotDesatualizado(snapshot.geradoEm) && (
+                <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">Dados de {ate}</span>
+              )}
+            </p>
+            {!snapshot.completo && faltaram > 0 && (
+              <p className="text-amber-700">
+                {faltaram} deputado(s) ficaram fora porque a API da Câmara não respondeu durante a geração.
+              </p>
+            )}
+            <p className="text-xs text-gray-400">{NOTA_SINAL_VALOR_LIQUIDO}</p>
+          </div>
+          <SeletorAnoRanking ano={ano} anos={anos} />
         </div>
-        <SeletorAnoRanking ano={ano} anos={anos} />
+        <RankingTable items={items} />
       </div>
-      <RankingTable items={items} />
-    </div>
+    </>
   )
 }

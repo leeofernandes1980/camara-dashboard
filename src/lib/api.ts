@@ -19,6 +19,7 @@ import type {
   PaginatedResponse,
 } from './types'
 import { contarDivergenciasDocumentoGlosa } from './despesas'
+import { ApiCamaraError, comContexto } from './erros'
 
 const BASE_URL = 'https://dadosabertos.camara.leg.br/api/v2'
 const defaultHeaders = { Accept: 'application/json' }
@@ -35,6 +36,32 @@ function buildUrl(path: string, params?: Record<string, string | number | undefi
   return url.toString()
 }
 
+/** Tempo máximo de cada chamada à API da Câmara (inclui a leitura do corpo). */
+export const TIMEOUT_MS = 15_000
+
+/**
+ * Faz a requisição com timeout e converte qualquer falha em ApiCamaraError.
+ * `ler` consome a resposta ainda dentro do prazo (o corpo também pode travar).
+ */
+async function requisitar<T>(url: string, init: RequestInit, ler: (res: Response) => Promise<T>): Promise<T> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  try {
+    // `signal` só desliga a memoização por renderização; o cache de dados continua valendo
+    const res = await fetch(url, { headers: defaultHeaders, ...init, signal: ctrl.signal })
+    if (!res.ok) throw new ApiCamaraError('http', `HTTP ${res.status} — ${url}`, res.status)
+    return await ler(res)
+  } catch (err) {
+    if (err instanceof ApiCamaraError) throw err
+    if (ctrl.signal.aborted) throw new ApiCamaraError('timeout', `Sem resposta em ${TIMEOUT_MS / 1000}s — ${url}`)
+    const causa = (err as { cause?: { code?: string; message?: string } })?.cause
+    const sufixo = causa ? ` (${causa.code ?? causa.message})` : ''
+    throw new ApiCamaraError('rede', `${(err as Error)?.message ?? String(err)}${sufixo} — ${url}`)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function apiFetch<T>(url: string, revalidate?: number): Promise<T> {
   // No Vercel (Next.js 16), o Runtime/Data Cache só passa a persistir fetches
   // entre invocações serverless com `cache: 'force-cache'` explícito — só
@@ -42,9 +69,7 @@ async function apiFetch<T>(url: string, revalidate?: number): Promise<T> {
   const cacheOpt: RequestInit = revalidate
     ? ({ cache: 'force-cache', next: { revalidate } } as RequestInit)
     : { cache: 'no-store' }
-  const res = await fetch(url, { headers: defaultHeaders, ...cacheOpt })
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`)
-  return res.json()
+  return requisitar(url, cacheOpt, (res) => res.json() as Promise<T>)
 }
 
 // ── Deputados ────────────────────────────────────────────
@@ -60,7 +85,7 @@ export async function fetchDeputados(params?: {
   try {
     return await apiFetch(buildUrl('/deputados', params as Record<string, string | number | undefined>), 3600)
   } catch (err) {
-    throw new Error(`Falha ao buscar deputados: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar deputados`)
   }
 }
 
@@ -80,7 +105,7 @@ export async function fetchDeputado(id: number): Promise<{ dados: DeputadoDetalh
   try {
     return await apiFetch(buildUrl(`/deputados/${id}`))
   } catch (err) {
-    throw new Error(`Falha ao buscar deputado ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar deputado ${id}`)
   }
 }
 
@@ -100,7 +125,7 @@ export async function fetchDespesasDeputado(
     // expirar. Confirma sem cache antes de aceitar que realmente não há despesas.
     return await apiFetch<PaginatedResponse<Despesa>>(url)
   } catch (err) {
-    throw new Error(`Falha ao buscar despesas do deputado ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar despesas do deputado ${id}`)
   }
 }
 
@@ -111,7 +136,7 @@ export async function fetchDiscursosDeputado(
   try {
     return await apiFetch(buildUrl(`/deputados/${id}/discursos`, params as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar discursos do deputado ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar discursos do deputado ${id}`)
   }
 }
 
@@ -122,7 +147,7 @@ export async function fetchVotacoesDeputado(
   try {
     return await apiFetch(buildUrl(`/deputados/${id}/votacoes`, params as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar votações do deputado ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar votações do deputado ${id}`)
   }
 }
 
@@ -130,7 +155,7 @@ export async function fetchOrgaosDeputado(id: number): Promise<PaginatedResponse
   try {
     return await apiFetch(buildUrl(`/deputados/${id}/orgaos`, { itens: 100 }))
   } catch (err) {
-    throw new Error(`Falha ao buscar órgãos do deputado ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar órgãos do deputado ${id}`)
   }
 }
 
@@ -147,7 +172,7 @@ export async function fetchProposicoesDeputado(
       ordenarPor: 'ano',
     }))
   } catch (err) {
-    throw new Error(`Falha ao buscar proposições do deputado ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar proposições do deputado ${id}`)
   }
 }
 
@@ -166,7 +191,7 @@ export async function fetchVotacoes(params?: {
   try {
     return await apiFetch(buildUrl('/votacoes', params as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar votações: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar votações`)
   }
 }
 
@@ -184,7 +209,7 @@ export async function fetchTodasVotacoes(
     try {
       res = await apiFetch(buildUrl('/votacoes', { ...params, itens: 100, pagina }), 900)
     } catch (err) {
-      throw new Error(`Falha ao buscar votações: ${(err as Error).message}`)
+      throw comContexto(err, `Falha ao buscar votações`)
     }
     todas.push(...res.dados)
     if (!res.links.some((l) => l.rel === 'next')) break
@@ -200,14 +225,14 @@ export async function fetchTotalVotacoes(params: {
 }): Promise<number> {
   const url = buildUrl('/votacoes', { ...params, itens: 1 })
   try {
-    const res = await fetch(url, { headers: defaultHeaders, cache: 'no-store' })
-    if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`)
-    const cabecalho = res.headers.get('x-total-count')
-    const total = Number(cabecalho)
-    if (cabecalho === null || !Number.isFinite(total)) throw new Error('Cabeçalho X-Total-Count ausente')
-    return total
+    return await requisitar(url, { cache: 'no-store' }, async (res) => {
+      const cabecalho = res.headers.get('x-total-count')
+      const total = Number(cabecalho)
+      if (cabecalho === null || !Number.isFinite(total)) throw new ApiCamaraError('http', `Cabeçalho X-Total-Count ausente — ${url}`)
+      return total
+    })
   } catch (err) {
-    throw new Error(`Falha ao contar votações: ${(err as Error).message}`)
+    throw comContexto(err, 'Falha ao contar votações')
   }
 }
 
@@ -215,7 +240,7 @@ export async function fetchVotacao(id: string): Promise<{ dados: Votacao }> {
   try {
     return await apiFetch(buildUrl(`/votacoes/${id}`))
   } catch (err) {
-    throw new Error(`Falha ao buscar votação ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar votação ${id}`)
   }
 }
 
@@ -223,7 +248,7 @@ export async function fetchVotos(id: string): Promise<PaginatedResponse<Voto>> {
   try {
     return await apiFetch(buildUrl(`/votacoes/${id}/votos`))
   } catch (err) {
-    throw new Error(`Falha ao buscar votos da votação ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar votos da votação ${id}`)
   }
 }
 
@@ -231,7 +256,7 @@ export async function fetchOrientacoes(id: string): Promise<PaginatedResponse<Or
   try {
     return await apiFetch(buildUrl(`/votacoes/${id}/orientacoes`))
   } catch (err) {
-    throw new Error(`Falha ao buscar orientações da votação ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar orientações da votação ${id}`)
   }
 }
 
@@ -253,7 +278,7 @@ export async function fetchProposicoes(params?: {
   try {
     return await apiFetch(buildUrl('/proposicoes', params as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar proposições: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar proposições`)
   }
 }
 
@@ -261,7 +286,7 @@ export async function fetchProposicao(id: number): Promise<{ dados: ProposicaoDe
   try {
     return await apiFetch(buildUrl(`/proposicoes/${id}`))
   } catch (err) {
-    throw new Error(`Falha ao buscar proposição ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar proposição ${id}`)
   }
 }
 
@@ -269,7 +294,7 @@ export async function fetchAutoresProposicao(id: number): Promise<PaginatedRespo
   try {
     return await apiFetch(buildUrl(`/proposicoes/${id}/autores`))
   } catch (err) {
-    throw new Error(`Falha ao buscar autores da proposição ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar autores da proposição ${id}`)
   }
 }
 
@@ -277,7 +302,7 @@ export async function fetchTramitacoesProposicao(id: number): Promise<PaginatedR
   try {
     return await apiFetch(buildUrl(`/proposicoes/${id}/tramitacoes`))
   } catch (err) {
-    throw new Error(`Falha ao buscar tramitações da proposição ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar tramitações da proposição ${id}`)
   }
 }
 
@@ -287,7 +312,7 @@ export async function fetchPartidos(params?: { itens?: number; pagina?: number }
   try {
     return await apiFetch(buildUrl('/partidos', { itens: 100, ...params } as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar partidos: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar partidos`)
   }
 }
 
@@ -295,7 +320,7 @@ export async function fetchPartido(id: number): Promise<{ dados: Partido }> {
   try {
     return await apiFetch(buildUrl(`/partidos/${id}`))
   } catch (err) {
-    throw new Error(`Falha ao buscar partido ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar partido ${id}`)
   }
 }
 
@@ -306,7 +331,7 @@ export async function fetchMembrosPartido(
   try {
     return await apiFetch(buildUrl(`/partidos/${id}/membros`, params as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar membros do partido ${id}: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar membros do partido ${id}`)
   }
 }
 
@@ -316,7 +341,7 @@ export async function fetchOrgaos(params?: { itens?: number; pagina?: number }):
   try {
     return await apiFetch(buildUrl('/orgaos', { itens: 100, ...params } as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar órgãos: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar órgãos`)
   }
 }
 
@@ -332,7 +357,7 @@ export async function fetchEventos(params?: {
   try {
     return await apiFetch(buildUrl('/eventos', params as Record<string, string | number | undefined>))
   } catch (err) {
-    throw new Error(`Falha ao buscar eventos: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar eventos`)
   }
 }
 
@@ -394,6 +419,6 @@ export async function fetchVotacoesRecentes(itens = 100): Promise<PaginatedRespo
       ordenarPor: 'dataHoraRegistro',
     }))
   } catch (err) {
-    throw new Error(`Falha ao buscar votações recentes: ${(err as Error).message}`)
+    throw comContexto(err, `Falha ao buscar votações recentes`)
   }
 }

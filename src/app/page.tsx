@@ -10,6 +10,8 @@ import DeputadoCard from '@/components/deputados/DeputadoCard'
 import ProposicaoCard from '@/components/proposicoes/ProposicaoCard'
 import { fetchDeputados, fetchVotacoes, fetchProposicoes, fetchPartidos, fetchTotalVotacoes, fetchTodasVotacoes } from '@/lib/api'
 import { contarResultados, ID_PLENARIO } from '@/lib/votacoes'
+import { algumaFalha } from '@/lib/erros'
+import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
 import { data30DiasAtrasISO, dataHojeISO, anoAtual } from '@/lib/utils'
 
 async function HomeContent() {
@@ -29,7 +31,8 @@ async function HomeContent() {
   const deputados = resDeputados.status === 'fulfilled' ? resDeputados.value.dados : []
   const votacoes = resVotacoes.status === 'fulfilled' ? resVotacoes.value.dados : []
   const proposicoes = resProposicoes.status === 'fulfilled' ? resProposicoes.value.dados : []
-  const totalPartidos = resPartidos.status === 'fulfilled' ? resPartidos.value.dados.length : 0
+  const totalPartidos = resPartidos.status === 'fulfilled' ? resPartidos.value.dados.length : '—'
+  const houveFalha = algumaFalha(resDeputados, resVotacoes, resProposicoes, resPartidos, resTotal, resPlenario)
 
   const fmt = (n: number) => n.toLocaleString('pt-BR')
   const totalVotacoes = resTotal.status === 'fulfilled' ? fmt(resTotal.value) : '—'
@@ -46,6 +49,8 @@ async function HomeContent() {
         </p>
       </div>
 
+      {houveFalha && <AvisoApiIndisponivel />}
+
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <StatCard titulo="Deputados Federais" valor={513} icone={Users} cor="blue" />
@@ -59,7 +64,7 @@ async function HomeContent() {
       {/* Links rápidos */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { href: '/rankings', label: 'Rankings', sub: 'Gastos, bancadas, UFs', cor: 'bg-yellow-50 border-yellow-200 text-yellow-700' },
+          { href: '/rankings', label: 'Rankings', sub: 'Despesas, bancadas, UFs', cor: 'bg-yellow-50 border-yellow-200 text-yellow-700' },
           { href: '/analise', label: 'Análise', sub: 'Composição da Câmara', cor: 'bg-blue-50 border-blue-200 text-blue-700' },
           { href: '/proposicoes', label: 'Proposições', sub: 'PLs, PECs, MPVs', cor: 'bg-green-50 border-green-200 text-green-700' },
           { href: '/partidos', label: 'Partidos', sub: 'Bancadas e membros', cor: 'bg-purple-50 border-purple-200 text-purple-700' },
@@ -78,7 +83,9 @@ async function HomeContent() {
           <h2 className="text-lg font-semibold text-gray-700">Votações Recentes (30 dias)</h2>
           <Link href="/votacoes" className="text-sm text-blue-600 hover:underline">Ver todas →</Link>
         </div>
-        {votacoes.length === 0 ? (
+        {resVotacoes.status === 'rejected' ? (
+          <p className="text-gray-400 text-sm">Não foi possível carregar as votações (API da Câmara indisponível).</p>
+        ) : votacoes.length === 0 ? (
           <p className="text-gray-400 text-sm">Nenhuma votação encontrada no período.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -93,7 +100,9 @@ async function HomeContent() {
           <h2 className="text-lg font-semibold text-gray-700">Proposições Recentes ({anoAtual()})</h2>
           <Link href="/proposicoes" className="text-sm text-blue-600 hover:underline">Ver todas →</Link>
         </div>
-        {proposicoes.length === 0 ? (
+        {resProposicoes.status === 'rejected' ? (
+          <p className="text-gray-400 text-sm">Não foi possível carregar as proposições (API da Câmara indisponível).</p>
+        ) : proposicoes.length === 0 ? (
           <p className="text-gray-400 text-sm">Nenhuma proposição encontrada.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -109,7 +118,7 @@ async function HomeContent() {
           <Link href="/deputados" className="text-sm text-blue-600 hover:underline">Ver todos →</Link>
         </div>
         {deputados.length === 0 ? (
-          <p className="text-gray-400 text-sm">Não foi possível carregar os deputados.</p>
+          <p className="text-gray-400 text-sm">Não foi possível carregar os deputados (API da Câmara indisponível).</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 gap-4">
             {deputados.map((d) => <DeputadoCard key={d.id} deputado={d} />)}

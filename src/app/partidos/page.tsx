@@ -6,6 +6,7 @@ import PartidoCard from '@/components/partidos/PartidoCard'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import DistribuicaoPartidosChart from '@/components/analise/DistribuicaoPartidosChart'
 import type { EstatisticaPartido } from '@/lib/types'
+import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
 
 async function PartidosContent() {
   const [resDeputados, resPartidos] = await Promise.allSettled([
@@ -13,7 +14,9 @@ async function PartidosContent() {
     fetchPartidos({ itens: 100 }),
   ])
 
-  const deputados = resDeputados.status === 'fulfilled' ? resDeputados.value : []
+  // Sem a lista de deputados a página não tem o que mostrar: vai para a tela de erro
+  if (resDeputados.status === 'rejected') throw resDeputados.reason
+  const deputados = resDeputados.value
   const partidos = resPartidos.status === 'fulfilled' ? resPartidos.value.dados : []
 
   // Agrupa deputados por partido
@@ -47,6 +50,8 @@ async function PartidosContent() {
           {estatisticas.length} partidos com representação na legislatura atual ({deputados.length} deputados)
         </p>
       </div>
+
+      {resPartidos.status === 'rejected' && <AvisoApiIndisponivel />}
 
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 className="text-base font-semibold text-gray-700 mb-4">Distribuição por Partido</h2>

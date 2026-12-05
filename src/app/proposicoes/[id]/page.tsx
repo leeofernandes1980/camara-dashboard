@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
+import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
+import { tratarFalhaPrincipal } from '@/lib/erros-pagina'
 import Link from 'next/link'
 import { fetchProposicao, fetchAutoresProposicao, fetchTramitacoesProposicao } from '@/lib/api'
 import { formatarData, truncarTexto } from '@/lib/utils'
@@ -25,7 +27,7 @@ async function ProposicaoContent({ id }: { id: number }) {
     fetchTramitacoesProposicao(id),
   ])
 
-  if (resProp.status === 'rejected') notFound()
+  if (resProp.status === 'rejected') tratarFalhaPrincipal(resProp.reason)
 
   const prop = resProp.value.dados
   const autores = resAutores.status === 'fulfilled' ? resAutores.value.dados : []
@@ -36,6 +38,7 @@ async function ProposicaoContent({ id }: { id: number }) {
 
   return (
     <div className="space-y-6 max-w-4xl">
+      {(resAutores.status === 'rejected' || resTramit.status === 'rejected') && <AvisoApiIndisponivel />}
       {/* Header */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center gap-3 mb-4 flex-wrap">

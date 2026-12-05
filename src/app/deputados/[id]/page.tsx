@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
+import { tratarFalhaPrincipal } from '@/lib/erros-pagina'
 import { Mail, Phone, MapPin, GraduationCap, User, ExternalLink } from 'lucide-react'
 import { fetchDeputado } from '@/lib/api'
 import { formatarData } from '@/lib/utils'
@@ -23,8 +24,7 @@ function calcularIdade(dataNascimento: string): number | null {
 }
 
 async function DeputadoContent({ id }: { id: number }) {
-  const res = await fetchDeputado(id).catch(() => null)
-  if (!res) notFound()
+  const res = await fetchDeputado(id).catch(tratarFalhaPrincipal)
 
   const deputado = res.dados
   const status = deputado.ultimoStatus

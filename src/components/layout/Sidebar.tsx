@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Users, Vote, Receipt, X, Menu,
-  FileText, Building2, Trophy, BarChart3, Wallet
+  FileText, Building2, ListOrdered, BarChart3, Wallet
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -14,7 +14,7 @@ const navItems = [
   { href: '/votacoes', label: 'Votações', icone: Vote },
   { href: '/proposicoes', label: 'Proposições', icone: FileText },
   { href: '/partidos', label: 'Partidos', icone: Building2 },
-  { href: '/rankings', label: 'Rankings', icone: Trophy },
+  { href: '/rankings', label: 'Rankings', icone: ListOrdered },
   { href: '/analise', label: 'Análise', icone: BarChart3 },
   { href: '/remuneracao', label: 'Remuneração', icone: Wallet },
   { href: '/cota-parlamentar', label: 'Cota Parlamentar', icone: Receipt },
