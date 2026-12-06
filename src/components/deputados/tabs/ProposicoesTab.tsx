@@ -6,6 +6,7 @@ import ProposicaoCard from '@/components/proposicoes/ProposicaoCard'
 import Pagination from '@/components/ui/Pagination'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ErrorMessage from '@/components/ui/ErrorMessage'
+import { MENSAGEM_API_INDISPONIVEL, TITULO_API_INDISPONIVEL } from '@/lib/erros'
 import type { Proposicao } from '@/lib/types'
 
 interface ProposicoesTabProps {
@@ -29,12 +30,12 @@ export default function ProposicoesTab({ deputadoId, pagina, onPaginaChange }: P
         setProposicoes(r.dados)
         setTemProxima(r.links.some((l) => l.rel === 'next'))
       })
-      .catch((e) => setErro((e as Error).message))
+      .catch(() => setErro(MENSAGEM_API_INDISPONIVEL))
       .finally(() => setCarregando(false))
   }, [deputadoId, pagina, tentativa])
 
   if (carregando) return <LoadingSpinner />
-  if (erro) return <ErrorMessage mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
+  if (erro) return <ErrorMessage titulo={TITULO_API_INDISPONIVEL} mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
 
   if (proposicoes.length === 0) {
     return <p className="text-gray-400 text-sm text-center py-8">Nenhuma proposição encontrada.</p>

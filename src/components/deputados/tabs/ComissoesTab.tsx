@@ -5,6 +5,7 @@ import { fetchOrgaosDeputado } from '@/lib/api'
 import { formatarData } from '@/lib/utils'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ErrorMessage from '@/components/ui/ErrorMessage'
+import { MENSAGEM_API_INDISPONIVEL, TITULO_API_INDISPONIVEL } from '@/lib/erros'
 import type { OrgaoMembro } from '@/lib/types'
 
 interface ComissoesTabProps {
@@ -22,12 +23,12 @@ export default function ComissoesTab({ deputadoId }: ComissoesTabProps) {
     setErro(null)
     fetchOrgaosDeputado(deputadoId)
       .then((r) => setOrgaos(r.dados))
-      .catch((e) => setErro((e as Error).message))
+      .catch(() => setErro(MENSAGEM_API_INDISPONIVEL))
       .finally(() => setCarregando(false))
   }, [deputadoId, tentativa])
 
   if (carregando) return <LoadingSpinner />
-  if (erro) return <ErrorMessage mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
+  if (erro) return <ErrorMessage titulo={TITULO_API_INDISPONIVEL} mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
 
   if (orgaos.length === 0) {
     return <p className="text-gray-400 text-sm text-center py-8">Nenhuma comissão encontrada.</p>

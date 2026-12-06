@@ -6,6 +6,7 @@ import { formatarData, corVoto } from '@/lib/utils'
 import Pagination from '@/components/ui/Pagination'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ErrorMessage from '@/components/ui/ErrorMessage'
+import { MENSAGEM_API_INDISPONIVEL, TITULO_API_INDISPONIVEL } from '@/lib/erros'
 import type { VotacaoDeputado } from '@/lib/types'
 import Link from 'next/link'
 
@@ -30,12 +31,12 @@ export default function VotacoesTab({ deputadoId, pagina, onPaginaChange }: Vota
         setVotacoes(r.dados)
         setTemProxima(r.links.some((l) => l.rel === 'next'))
       })
-      .catch((e) => setErro((e as Error).message))
+      .catch(() => setErro(MENSAGEM_API_INDISPONIVEL))
       .finally(() => setCarregando(false))
   }, [deputadoId, pagina, tentativa])
 
   if (carregando) return <LoadingSpinner />
-  if (erro) return <ErrorMessage mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
+  if (erro) return <ErrorMessage titulo={TITULO_API_INDISPONIVEL} mensagem={erro} onRetry={() => setTentativa((t) => t + 1)} />
 
   if (votacoes.length === 0) {
     return <p className="text-gray-400 text-sm text-center py-8">Nenhuma votação encontrada.</p>
