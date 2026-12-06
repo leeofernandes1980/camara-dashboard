@@ -1,14 +1,14 @@
 /**
  * Monta as imagens 1920×1080 (16:9) de docs/portfolio/ a partir dos prints de prints.ts.
  *
- * Uso: npx tsx scripts/portfolio/imagens.ts --prints <dir> --saida docs/portfolio
+ * Uso: npx tsx scripts/portfolio/imagens.ts --prints <dir> --saida docs/portfolio [--so despesas.png,capa.png]
  */
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 
-const { values } = parseArgs({ options: { prints: { type: 'string' }, saida: { type: 'string' } } })
+const { values } = parseArgs({ options: { prints: { type: 'string' }, saida: { type: 'string' }, so: { type: 'string' } } })
 if (!values.prints || !values.saida) throw new Error('--prints e --saida são obrigatórios')
 
 const uri = (nome: string) => `data:image/png;base64,${readFileSync(join(values.prints!, nome)).toString('base64')}`
@@ -31,7 +31,9 @@ const IMAGENS: Imagem[] = [
 ]
 
 interface Retangulo { x: number; y: number; w: number; h: number }
-const MARGEM = 3
+const MARGEM_X = 3
+// Sem folga vertical: abaixo do nome há a linha "Partido · UF", que deve continuar legível.
+const MARGEM_Y = 0
 
 /** Camadas de desfoque sobre a imagem exibida em `cover` num quadro de largura × altura (px). */
 function camadasDesfoque(i: Imagem, tela: 'desktop' | 'celular', vp: { w: number; h: number }, quadro: { w: number; h: number }, alinhaX: 'esquerda' | 'centro'): string {
@@ -40,7 +42,7 @@ function camadasDesfoque(i: Imagem, tela: 'desktop' | 'celular', vp: { w: number
   const escala = Math.max(quadro.w / vp.w, quadro.h / vp.h)
   const deslocX = alinhaX === 'centro' ? (quadro.w - vp.w * escala) / 2 : 0
   return retangulos
-    .map((r) => ({ x: r.x * escala + deslocX - MARGEM, y: r.y * escala - MARGEM, w: r.w * escala + 2 * MARGEM, h: r.h * escala + 2 * MARGEM }))
+    .map((r) => ({ x: r.x * escala + deslocX - MARGEM_X, y: r.y * escala - MARGEM_Y, w: r.w * escala + 2 * MARGEM_X, h: r.h * escala + 2 * MARGEM_Y }))
     .filter((r) => r.y + r.h > 0 && r.y < quadro.h && r.x + r.w > 0 && r.x < quadro.w)
     .map((r) => `<div class="borrado" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`)
     .join('')
@@ -77,7 +79,7 @@ async function main() {
   mkdirSync(values.saida!, { recursive: true })
   const browser = await chromium.launch({ channel: 'chrome' })
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 })
-  for (const i of IMAGENS) {
+  for (const i of IMAGENS.filter((x) => !values.so || values.so.split(',').includes(x.arquivo))) {
     await page.setContent(html(i), { waitUntil: 'load' })
     const arquivo = join(values.saida!, i.arquivo)
     await page.screenshot({ path: arquivo })
