@@ -4,6 +4,24 @@ Dashboard de dados públicos da Câmara dos Deputados do Brasil, consumindo em t
 
 **Deploy:** [camara-dashboard.vercel.app](https://camara-dashboard.vercel.app) · **Repo:** [github.com/leeofernandes1980/camara-dashboard](https://github.com/leeofernandes1980/camara-dashboard)
 
+> **Aviso:** painel independente, sem vínculo com a Câmara dos Deputados. Os dados vêm da [API de Dados Abertos da Câmara](https://dadosabertos.camara.leg.br) e não expressam opinião sobre parlamentares ou partidos. Veja [Aviso](#aviso).
+
+![Câmara Dashboard](docs/portfolio/capa.png)
+
+## Galeria
+
+| Votações | Proposições |
+|---|---|
+| ![Votações: placar, orientações e alinhamento por partido](docs/portfolio/votacoes.png) | ![Proposições: situação, autores e tramitação](docs/portfolio/proposicoes.png) |
+
+![Despesas CEAP: ranking anual](docs/portfolio/despesas.png)
+
+As imagens são geradas a partir da produção por scripts reproduzíveis em [scripts/portfolio/](scripts/portfolio/) (veja [Imagens do portfólio](#imagens-do-portfólio)).
+
+## Validação dos dados
+
+Os valores de despesas CEAP foram conferidos contra o arquivo anual oficial da Câmara, lançamento a lançamento: a regra de cálculo do painel bateu em 1.131 de 1.131 lançamentos casados de 3 deputados em 2025, e a diferença de total entre API e arquivo foi explicada centavo a centavo. O relatório completo, com método, exemplos, limites do arquivo oficial e a regra de legislaturas, está em [docs/validacao-despesas.md](docs/validacao-despesas.md).
+
 ---
 
 ## Visão Geral
@@ -169,6 +187,8 @@ Busca por deputado e ano. Gráfico mensal e tabela detalhada com link do comprov
 `.github/workflows/ci.yml` roda em cada pull request e em cada push na `master` (Ubuntu, Node 24, cache do npm, `contents: read`): `npm ci`, `npm run lint`, `npm test` (Vitest) e `npm run build`. O job `lint-testes-build` é o check exigido pela proteção da `master`.
 
 ## Ranking de despesas CEAP
+
+**Arquitetura em resumo:** um workflow do GitHub Actions gera um snapshot JSON por ano e o publica na branch `dados-ranking`; a página só lê esse arquivo, sem consultar a API da Câmara na visita.
 
 O ranking anual não é calculado durante a visita: gerar um ano completo leva cerca de 3 minutos (≈ 2.500 requisições) e a API da Câmara limita a taxa (HTTP 429), o que deixava deputados de fora em produção.
 
@@ -364,6 +384,29 @@ images: {
 | Proposições — busca por ementa | API busca `palavrasChave` (metadado), não texto completo da ementa |
 | Escolaridade em `/analise` | Requereria ~513 calls individuais — não implementado |
 | Remuneração | API não expõe salários — valores hardcoded da legislação pública |
+
+---
+
+## Imagens do portfólio
+
+Scripts em [scripts/portfolio/](scripts/portfolio/), usando `playwright-core` e o Google Chrome instalado:
+
+```bash
+npx tsx scripts/portfolio/prints.ts --saida <dir>                          # prints da produção (1440×900 e 390×844), com conferência
+npx tsx scripts/portfolio/imagens.ts --prints <dir> --saida docs/portfolio  # imagens 1920×1080
+```
+
+`prints.ts` só grava o resultado de cada página depois de conferir: placar diferente de 0/0/0, nenhum total negativo, nenhum "Carregando...", nenhum aviso de indisponível e rodapé de fonte visível.
+
+---
+
+## Licença
+
+[MIT](LICENSE) — Copyright (c) 2026 Izael Alencar Fernandes (Leeo).
+
+## Aviso
+
+Este é um painel independente, **sem vínculo com a Câmara dos Deputados** nem com qualquer órgão público. Os dados são públicos e vêm da API de Dados Abertos da Câmara; podem ter atrasos, lacunas ou inconsistências da fonte (algumas documentadas em [docs/validacao-despesas.md](docs/validacao-despesas.md)). Valores de despesas são reembolsos da cota parlamentar e não indicam irregularidade. O painel não expressa opinião sobre parlamentares ou partidos.
 
 ---
 
