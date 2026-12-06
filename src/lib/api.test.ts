@@ -250,6 +250,24 @@ describe('repetição única em falha transitória', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('registra no log do servidor a classe do erro e a URL de cada tentativa que falha', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(falha(503)).mockRejectedValueOnce(new TypeError('fetch failed')))
+
+    const pendente = fetchDeputados({ nome: 'Ana' }).catch((e) => e)
+    await vi.runAllTimersAsync()
+    await pendente
+
+    const linhas = aviso.mock.calls.map((c) => String(c[0]))
+    expect(linhas).toHaveLength(2)
+    expect(linhas[0]).toContain('1ª tentativa falhou: classe=http status=503')
+    expect(linhas[0]).toContain('repetindo')
+    expect(linhas[0]).toContain('/deputados?nome=Ana')
+    expect(linhas[1]).toContain('2ª tentativa falhou: classe=rede')
+    expect(linhas[1]).toContain('desistiu')
+    aviso.mockRestore()
+  })
+
   it('a duração total nunca passa de TIMEOUT_MS', async () => {
     const fetchMock = vi.fn((_url: string, init: RequestInit) => new Promise((_, rejeitar) => {
       init.signal?.addEventListener('abort', () => rejeitar(new DOMException('aborted', 'AbortError')))

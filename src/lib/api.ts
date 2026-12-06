@@ -65,11 +65,28 @@ async function requisitar<T>(url: string, init: RequestInit, ler: (res: Response
   try {
     return await tentar(url, init, ler, Math.min(PRIMEIRA_TENTATIVA_MS, TIMEOUT_MS))
   } catch (err) {
-    if (!(err instanceof ApiCamaraError) || !transitoria(err)) throw err
+    if (!(err instanceof ApiCamaraError)) throw err
+    const repete = transitoria(err)
+    registrarFalha(1, err, Date.now() - inicio, repete ? 'repetindo' : 'sem repetição')
+    if (!repete) throw err
     await new Promise((r) => setTimeout(r, ESPERA_REPETICAO_MS))
     // A 1ª tentativa dura no máximo PRIMEIRA_TENTATIVA_MS, então sempre sobra prazo para a repetição.
-    return tentar(url, init, ler, TIMEOUT_MS - (Date.now() - inicio))
+    const inicio2 = Date.now()
+    try {
+      const dados = await tentar(url, init, ler, TIMEOUT_MS - (Date.now() - inicio))
+      console.warn(`[api-camara] repetição funcionou em ${Date.now() - inicio2} ms — ${url}`)
+      return dados
+    } catch (err2) {
+      if (err2 instanceof ApiCamaraError) registrarFalha(2, err2, Date.now() - inicio2, 'desistiu')
+      throw err2
+    }
   }
+}
+
+/** Log de servidor: qual chamada falhou e de que classe (rede, timeout ou http), para achar padrões. */
+function registrarFalha(tentativa: number, err: ApiCamaraError, ms: number, destino: string) {
+  const status = err.status ? ` status=${err.status}` : ''
+  console.warn(`[api-camara] ${tentativa}ª tentativa falhou: classe=${err.tipo}${status} em ${ms} ms (${destino}) — ${err.detalhe}`)
 }
 
 async function tentar<T>(
