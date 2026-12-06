@@ -83,6 +83,26 @@ Quantidade de lançamentos "PASSAGEM AÉREA - SIGEPA" no arquivo, somando todos 
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Lançamentos | 3.125 | 6.007 | 5.428 | 6.704 | 5.751 | 4.611 | 5.460 | 13 | 4 | 9 | 5 | 2 |
 
+### Duas versões do arquivo (05/12 e 06/12/2026)
+
+| | Versão de 05/12 | Versão de 06/12 |
+|---|---|---|
+| `Last-Modified` no servidor | Sat, 05 Dec 2026 06:36:40 GMT | Sun, 06 Dec 2026 06:42:58 GMT |
+| Baixada em (UTC) | 2026-12-05 19:33:13 | 2026-12-06 12:46:36 |
+| SHA-256 do zip | `39d638c29ea7c31b91d068cdc4042cc79995d7f6491ba2776227f814fa4fa60e` | `f8665d118fe31fb816506913e17d96e396d5081ec8818fe960161f0569b2d08d` |
+| Tamanho do zip / do CSV | 6.933.655 / 75.180.604 bytes | 6.933.655 / 75.180.604 bytes |
+| Data interna do CSV | 2026-12-05 03:36 | 2026-12-06 03:42 |
+| "PASSAGEM AÉREA - SIGEPA" por mês, jan a dez (todos os deputados) | 3.125, 6.007, 5.428, 6.704, 5.751, 4.611, 5.460, 13, 4, 9, 5, 2 | 3.125, 6.007, 5.428, 6.704, 5.751, 4.611, 5.460, 13, 4, 9, 5, 2 |
+| Deputado 204379: lançamentos / soma do `vlrLiquido` | 393 / R$ 486.603,48 | 393 / R$ 486.603,48 |
+
+Resultado da verificação de 06/12 (origem: arquivo novo, lido linha a linha):
+
+- **A contagem mensal de SIGEPA ainda cai a partir de agosto**, com os mesmos números da versão de 05/12 (13, 4, 9, 5 e 2 lançamentos em ago a dez, contra 3.125 a 6.704 por mês de janeiro a julho).
+- **O 204379 continua sem SIGEPA depois de julho**: 12, 10, 13, 16, 13, 6 e 8 lançamentos de janeiro a julho e nenhum de agosto a dezembro. Há uma passagem aérea de outro subtipo, "PASSAGEM AÉREA - RPA", em setembro (R$ 3.780,92, bilhete 9572249137629).
+- **Na API, o 204379 tem 55 passagens SIGEPA de agosto a dezembro** (soma pela regra B: R$ 82.847,44), consulta de 2026-12-06 às 12:53 UTC: 448 lançamentos e R$ 569.451,02. A diferença para o arquivo novo é R$ 569.451,02 − R$ 486.603,48 = R$ 82.847,54, a mesma da versão de 05/12.
+
+Limite desta comparação: o CSV de 05/12 não foi guardado, só o SHA-256 e as contagens acima. As duas versões têm o mesmo tamanho e as mesmas contagens verificadas, mas o hash mudou, então há bytes diferentes que não foram localizados.
+
 ### Deputado 204379: total de 2025, API × arquivo
 
 | Fonte | Lançamentos | Total |

@@ -396,6 +396,8 @@ npx tsx scripts/portfolio/prints.ts --saida <dir>                          # pri
 npx tsx scripts/portfolio/imagens.ts --prints <dir> --saida docs/portfolio  # imagens 1920×1080
 ```
 
+Em `despesas.png`, nomes e fotos dos deputados na tabela do ranking são desfocados pelo `imagens.ts` (só na imagem; o painel não muda), mantendo partido, UF, valores e notas.
+
 `prints.ts` só grava o resultado de cada página depois de conferir: placar diferente de 0/0/0, nenhum total negativo, nenhum "Carregando...", nenhum aviso de indisponível e rodapé de fonte visível.
 
 ---

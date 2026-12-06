@@ -5,13 +5,13 @@
  * Uso: npx tsx scripts/portfolio/prints.ts --saida <dir> [--base https://camara-dashboard.vercel.app]
  * Requer o Google Chrome instalado (usa `channel: 'chrome'`).
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 
 const { values } = parseArgs({
-  options: { saida: { type: 'string' }, base: { type: 'string', default: 'https://camara-dashboard.vercel.app' } },
+  options: { saida: { type: 'string' }, paginas: { type: 'string' }, base: { type: 'string', default: 'https://camara-dashboard.vercel.app' } },
 })
 if (!values.saida) throw new Error('--saida é obrigatório')
 const base = values.base!.replace(/\/$/, '')
@@ -25,6 +25,8 @@ interface Pagina {
   conferir?: (texto: string) => string | null
   /** Rola até o cartão com este título antes do print (por tela). */
   rolar?: { desktop?: RegExp; celular?: RegExp }
+  /** Seletor dos elementos que o imagens.ts deve desfocar; os retângulos vão para <nome>-<tela>.blur.json. */
+  borrar?: string
 }
 
 // Só os totais: um lançamento isolado pode ser crédito legítimo (ex.: estorno de passagem).
@@ -50,7 +52,14 @@ export const PAGINAS: Pagina[] = [
     espera: /Histórico de Tramitação/i,
     rolar: { desktop: /Situação Atual/i, celular: /Histórico de Tramitação/i },
   },
-  { nome: 'despesas', caminho: '/rankings?ano=2025', espera: /R\$\s?\d/, conferir: semNegativo },
+  {
+    nome: 'despesas',
+    caminho: '/rankings?ano=2025',
+    espera: /R\$\s?\d/,
+    rolar: { celular: /Maiores despesas CEAP/i },
+    borrar: 'tbody td:nth-child(2) a[href^="/deputados/"]',
+    conferir: semNegativo,
+  },
   { nome: 'perfil', caminho: '/deputados/204379', espera: /R\$\s?\d/, conferir: semNegativo },
 ]
 
@@ -76,7 +85,7 @@ async function main() {
   let falhou = false
   for (const tela of TELAS) {
     const ctx = await browser.newContext({ viewport: tela.viewport, deviceScaleFactor: 2, isMobile: tela.mobile, locale: 'pt-BR' })
-    for (const p of PAGINAS) {
+    for (const p of PAGINAS.filter((x) => !values.paginas || values.paginas.split(',').includes(x.nome))) {
       // Falhas transitórias da API da Câmara: tenta até 3 vezes antes de dar a página por ruim.
       const page = await ctx.newPage()
       let erros: string[] = []
@@ -93,6 +102,17 @@ async function main() {
       if (alvo) {
         await page.getByRole('heading', { name: alvo }).first().evaluate((el) => (el.closest('div.bg-white') ?? el).scrollIntoView({ block: 'start' }))
         await page.waitForTimeout(500)
+      }
+      if (p.borrar) {
+        // Recorta o que fica atrás do rodapé fixo, já presente no print.
+        const retangulos = await page.locator(p.borrar).evaluateAll((els) => {
+          const limite = document.querySelector('footer')?.getBoundingClientRect().top ?? window.innerHeight
+          return els
+            .map((el) => el.getBoundingClientRect())
+            .map((b) => ({ x: b.x, y: b.y, w: b.width, h: Math.min(b.bottom, limite) - b.y }))
+            .filter((b) => b.h > 0)
+        })
+        writeFileSync(join(values.saida!, `${p.nome}-${tela.nome}.blur.json`), JSON.stringify(retangulos))
       }
       const arquivo = join(values.saida!, `${p.nome}-${tela.nome}.png`)
       await page.screenshot({ path: arquivo })
