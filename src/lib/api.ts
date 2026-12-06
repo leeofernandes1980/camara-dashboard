@@ -37,16 +37,49 @@ function buildUrl(path: string, params?: Record<string, string | number | undefi
   return url.toString()
 }
 
-/** Tempo máximo de cada chamada à API da Câmara (inclui a leitura do corpo). */
+/** Tempo máximo de cada chamada à API da Câmara, somando a tentativa e a repetição (inclui a leitura do corpo). */
 export const TIMEOUT_MS = 15_000
+
+/** Espera antes da repetição de uma falha transitória. */
+export const ESPERA_REPETICAO_MS = 500
+
+/**
+ * Limite da primeira tentativa: o que sobra do TIMEOUT_MS fica para a repetição quando
+ * a primeira estoura o tempo (se ela falhar rápido, a repetição usa quase todo o prazo).
+ */
+export const PRIMEIRA_TENTATIVA_MS = 10_000
+
+/** Falha transitória (vale 1 repetição): conexão, timeout e 5xx. Não repete 4xx, nem 429. */
+function transitoria(err: ApiCamaraError): boolean {
+  if (err.tipo === 'http') return (err.status ?? 0) >= 500
+  return true
+}
 
 /**
  * Faz a requisição com timeout e converte qualquer falha em ApiCamaraError.
  * `ler` consome a resposta ainda dentro do prazo (o corpo também pode travar).
+ * Em falha transitória repete uma vez após ESPERA_REPETICAO_MS, sempre dentro do TIMEOUT_MS total.
  */
 async function requisitar<T>(url: string, init: RequestInit, ler: (res: Response) => Promise<T>): Promise<T> {
+  const inicio = Date.now()
+  try {
+    return await tentar(url, init, ler, Math.min(PRIMEIRA_TENTATIVA_MS, TIMEOUT_MS))
+  } catch (err) {
+    if (!(err instanceof ApiCamaraError) || !transitoria(err)) throw err
+    await new Promise((r) => setTimeout(r, ESPERA_REPETICAO_MS))
+    // A 1ª tentativa dura no máximo PRIMEIRA_TENTATIVA_MS, então sempre sobra prazo para a repetição.
+    return tentar(url, init, ler, TIMEOUT_MS - (Date.now() - inicio))
+  }
+}
+
+async function tentar<T>(
+  url: string,
+  init: RequestInit,
+  ler: (res: Response) => Promise<T>,
+  limiteMs: number
+): Promise<T> {
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => ctrl.abort(), limiteMs)
   try {
     // `signal` só desliga a memoização por renderização; o cache de dados continua valendo
     const res = await fetch(url, { headers: defaultHeaders, ...init, signal: ctrl.signal })
@@ -54,7 +87,7 @@ async function requisitar<T>(url: string, init: RequestInit, ler: (res: Response
     return await ler(res)
   } catch (err) {
     if (err instanceof ApiCamaraError) throw err
-    if (ctrl.signal.aborted) throw new ApiCamaraError('timeout', `Sem resposta em ${TIMEOUT_MS / 1000}s — ${url}`)
+    if (ctrl.signal.aborted) throw new ApiCamaraError('timeout', `Sem resposta em ${limiteMs / 1000}s — ${url}`)
     const causa = (err as { cause?: { code?: string; message?: string } })?.cause
     const sufixo = causa ? ` (${causa.code ?? causa.message})` : ''
     throw new ApiCamaraError('rede', `${(err as Error)?.message ?? String(err)}${sufixo} — ${url}`)
