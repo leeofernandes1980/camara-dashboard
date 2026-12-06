@@ -24,9 +24,12 @@ interface Pagina {
   /** Confere o conteúdo; devolve o motivo da falha ou null. */
   conferir?: (texto: string) => string | null
   /** Rola até o cartão com este título antes do print (por tela). */
-  rolar?: { desktop?: RegExp; celular?: RegExp }
+  /** Título do cartão (RegExp) ou seletor CSS (string) até onde rolar antes do print, por tela. */
+  rolar?: { desktop?: RegExp | string; celular?: RegExp | string }
   /** Seletor dos elementos que o imagens.ts deve desfocar; os retângulos vão para <nome>-<tela>.blur.json. */
   borrar?: string
+  /** Seletor de elementos que precisam estar inteiros dentro da largura da tela (ex.: coluna Total no celular). */
+  visivel?: string
 }
 
 // Só os totais: um lançamento isolado pode ser crédito legítimo (ex.: estorno de passagem).
@@ -56,8 +59,10 @@ export const PAGINAS: Pagina[] = [
     nome: 'despesas',
     caminho: '/rankings?ano=2025',
     espera: /R\$\s?\d/,
-    rolar: { celular: /Maiores despesas CEAP/i },
-    borrar: 'tbody td:nth-child(2) a[href^="/deputados/"]',
+    rolar: { celular: '[role="region"] table' },
+    // Só foto e nome; Partido · UF (linha sob o nome no celular) e valores ficam à mostra.
+    borrar: 'tbody td:nth-child(2) a > div:first-child, tbody td:nth-child(2) a span.font-medium',
+    visivel: 'tbody td:last-child',
     conferir: semNegativo,
   },
   { nome: 'perfil', caminho: '/deputados/204379', espera: /R\$\s?\d/, conferir: semNegativo },
@@ -100,8 +105,17 @@ async function main() {
       }
       const alvo = p.rolar?.[tela.nome as 'desktop' | 'celular']
       if (alvo) {
-        await page.getByRole('heading', { name: alvo }).first().evaluate((el) => (el.closest('div.bg-white') ?? el).scrollIntoView({ block: 'start' }))
+        const el = typeof alvo === 'string' ? page.locator(alvo).first() : page.getByRole('heading', { name: alvo }).first()
+        await el.evaluate((e, bloco) => (bloco ? (e.closest('div.bg-white') ?? e) : e).scrollIntoView({ block: 'start' }), typeof alvo !== 'string')
         await page.waitForTimeout(500)
+      }
+      if (p.visivel) {
+        const vw = tela.viewport.width
+        const caixas = await page.locator(p.visivel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => ({ l: b.left, r: b.right, t: b.top, b: b.bottom })))
+        const naTela = caixas.filter((c) => c.b > 0 && c.t < tela.viewport.height)
+        const cortadas = naTela.filter((c) => c.l < 0 || c.r > vw + 0.5)
+        if (naTela.length < 3) erros.push(`só ${naTela.length} linha(s) de ${p.visivel} na tela`)
+        if (cortadas.length > 0) erros.push(`${cortadas.length} célula(s) de ${p.visivel} cortada(s) na largura`)
       }
       if (p.borrar) {
         // Recorta o que fica atrás do rodapé fixo, já presente no print.
