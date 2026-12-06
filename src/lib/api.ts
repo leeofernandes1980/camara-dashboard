@@ -21,6 +21,7 @@ import type {
 import { contarDivergenciasDocumentoGlosa } from './despesas'
 import { juntarSemDuplicar, legislaturasDoAno } from './legislaturas'
 import { ApiCamaraError, comContexto } from './erros'
+import { lerRetryAfter } from './ranking/repeticao'
 
 const BASE_URL = 'https://dadosabertos.camara.leg.br/api/v2'
 const defaultHeaders = { Accept: 'application/json' }
@@ -40,8 +41,15 @@ function buildUrl(path: string, params?: Record<string, string | number | undefi
 /** Tempo máximo de cada chamada à API da Câmara, somando a tentativa e a repetição (inclui a leitura do corpo). */
 export const TIMEOUT_MS = 15_000
 
-/** Espera antes da repetição de uma falha transitória. */
+/** Espera antes da repetição de uma falha transitória (conexão, timeout, 5xx). */
 export const ESPERA_REPETICAO_MS = 500
+
+/** Espera antes de repetir um 429 quando a API não manda Retry-After: sorteio entre o mínimo e o máximo. */
+export const ESPERA_429_MIN_MS = 1_000
+export const ESPERA_429_MAX_MS = 2_000
+
+/** Só repete se, depois da espera, ainda sobrarem pelo menos isto do TIMEOUT_MS. */
+export const PRAZO_MINIMO_REPETICAO_MS = 2_000
 
 /**
  * Limite da primeira tentativa: o que sobra do TIMEOUT_MS fica para a repetição quando
@@ -49,16 +57,22 @@ export const ESPERA_REPETICAO_MS = 500
  */
 export const PRIMEIRA_TENTATIVA_MS = 10_000
 
-/** Falha transitória (vale 1 repetição): conexão, timeout e 5xx. Não repete 4xx, nem 429. */
+/** Falha transitória (vale 1 repetição): conexão, timeout, 5xx e 429. Não repete os outros 4xx. */
 function transitoria(err: ApiCamaraError): boolean {
-  if (err.tipo === 'http') return (err.status ?? 0) >= 500
+  if (err.tipo === 'http') return (err.status ?? 0) >= 500 || err.status === 429
   return true
+}
+
+/** 429: respeita Retry-After; sem ele, 1 a 2 s com jitter. Demais falhas: ESPERA_REPETICAO_MS. */
+export function esperaAntesDeRepetir(err: ApiCamaraError, aleatorio: () => number = Math.random): number {
+  if (err.status !== 429) return ESPERA_REPETICAO_MS
+  return err.retryAfterMs ?? ESPERA_429_MIN_MS + Math.floor(aleatorio() * (ESPERA_429_MAX_MS - ESPERA_429_MIN_MS))
 }
 
 /**
  * Faz a requisição com timeout e converte qualquer falha em ApiCamaraError.
  * `ler` consome a resposta ainda dentro do prazo (o corpo também pode travar).
- * Em falha transitória repete uma vez após ESPERA_REPETICAO_MS, sempre dentro do TIMEOUT_MS total.
+ * Em falha transitória repete uma vez, sempre dentro do TIMEOUT_MS total.
  */
 async function requisitar<T>(url: string, init: RequestInit, ler: (res: Response) => Promise<T>): Promise<T> {
   const inicio = Date.now()
@@ -66,11 +80,12 @@ async function requisitar<T>(url: string, init: RequestInit, ler: (res: Response
     return await tentar(url, init, ler, Math.min(PRIMEIRA_TENTATIVA_MS, TIMEOUT_MS))
   } catch (err) {
     if (!(err instanceof ApiCamaraError)) throw err
-    const repete = transitoria(err)
-    registrarFalha(1, err, Date.now() - inicio, repete ? 'repetindo' : 'sem repetição')
+    const espera = esperaAntesDeRepetir(err)
+    const prazoOk = Date.now() - inicio + espera + PRAZO_MINIMO_REPETICAO_MS <= TIMEOUT_MS
+    const repete = transitoria(err) && prazoOk
+    registrarFalha(1, err, Date.now() - inicio, repete ? `repetindo em ${espera} ms` : transitoria(err) ? 'sem prazo para repetir' : 'sem repetição')
     if (!repete) throw err
-    await new Promise((r) => setTimeout(r, ESPERA_REPETICAO_MS))
-    // A 1ª tentativa dura no máximo PRIMEIRA_TENTATIVA_MS, então sempre sobra prazo para a repetição.
+    await new Promise((r) => setTimeout(r, espera))
     const inicio2 = Date.now()
     try {
       const dados = await tentar(url, init, ler, TIMEOUT_MS - (Date.now() - inicio))
@@ -100,7 +115,10 @@ async function tentar<T>(
   try {
     // `signal` só desliga a memoização por renderização; o cache de dados continua valendo
     const res = await fetch(url, { headers: defaultHeaders, ...init, signal: ctrl.signal })
-    if (!res.ok) throw new ApiCamaraError('http', `HTTP ${res.status} — ${url}`, res.status)
+    if (!res.ok) {
+      const retryAfter = res.status === 429 ? lerRetryAfter(res.headers?.get?.('retry-after') ?? null) : null
+      throw new ApiCamaraError('http', `HTTP ${res.status} — ${url}`, res.status, retryAfter)
+    }
     return await ler(res)
   } catch (err) {
     if (err instanceof ApiCamaraError) throw err
@@ -111,6 +129,16 @@ async function tentar<T>(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Como apiFetch, mas uma 1ª página vazia pode ser a instabilidade da API (200 com lista vazia):
+ * confirma sem cache antes de aceitá-la, para uma lista vazia não ficar em cache até o revalidate.
+ */
+async function apiFetchConfirmandoVazio<T extends { dados: unknown[] }>(url: string, revalidate: number, pagina: number): Promise<T> {
+  const res = await apiFetch<T>(url, revalidate)
+  if (res.dados.length > 0 || pagina > 1) return res
+  return apiFetch<T>(url)
 }
 
 async function apiFetch<T>(url: string, revalidate?: number): Promise<T> {
@@ -252,13 +280,14 @@ export async function fetchVotacoes(params?: {
  */
 export async function fetchTodasVotacoes(
   params: { dataInicio?: string; dataFim?: string; idOrgao?: number },
-  maxPaginas = 20
+  maxPaginas = 20,
+  revalidate = 900
 ): Promise<Votacao[]> {
   const todas: Votacao[] = []
   for (let pagina = 1; pagina <= maxPaginas; pagina++) {
     let res: PaginatedResponse<Votacao>
     try {
-      res = await apiFetch(buildUrl('/votacoes', { ...params, itens: 100, pagina }), 900)
+      res = await apiFetchConfirmandoVazio(buildUrl('/votacoes', { ...params, itens: 100, pagina }), revalidate, pagina)
     } catch (err) {
       throw comContexto(err, `Falha ao buscar votações`)
     }
@@ -266,6 +295,35 @@ export async function fetchTodasVotacoes(
     if (!res.links.some((l) => l.rel === 'next')) break
   }
   return todas
+}
+
+/**
+ * Votações do filtro (a página pedida) e o total do filtro, numa única requisição:
+ * o total vem do cabeçalho X-Total-Count. Substitui fetchVotacoes + fetchTotalVotacoes.
+ * Lança se o cabeçalho faltar ou se a resposta for incoerente (lista vazia com total > 0).
+ */
+export async function fetchVotacoesComTotal(
+  params: { dataInicio?: string; dataFim?: string; idOrgao?: number; itens?: number; ordem?: 'ASC' | 'DESC'; ordenarPor?: string },
+  revalidate?: number
+): Promise<{ dados: Votacao[]; total: number }> {
+  const url = buildUrl('/votacoes', params as Record<string, string | number | undefined>)
+  const ler = async (res: Response) => {
+    const cabecalho = res.headers.get('x-total-count')
+    const total = Number(cabecalho)
+    if (cabecalho === null || !Number.isFinite(total)) throw new ApiCamaraError('http', `Cabeçalho X-Total-Count ausente — ${url}`)
+    const corpo = (await res.json()) as PaginatedResponse<Votacao>
+    if (corpo.dados.length === 0 && total > 0) throw new ApiCamaraError('http', `Lista vazia com X-Total-Count ${total} — ${url}`)
+    return { dados: corpo.dados, total }
+  }
+  const cache = revalidate ? ({ cache: 'force-cache', next: { revalidate } } as RequestInit) : { cache: 'no-store' as const }
+  try {
+    const res = await requisitar(url, cache, ler)
+    // Resultado vazio pode ser a instabilidade da API (200 com lista vazia): confirma sem cache.
+    if (revalidate && res.dados.length === 0) return await requisitar(url, { cache: 'no-store' }, ler)
+    return res
+  } catch (err) {
+    throw comContexto(err, 'Falha ao buscar votações')
+  }
 }
 
 /** Total de votações do filtro, lido do cabeçalho X-Total-Count (1 item baixado). */
@@ -325,9 +383,9 @@ export async function fetchProposicoes(params?: {
   pagina?: number
   ordem?: string
   ordenarPor?: string
-}): Promise<PaginatedResponse<Proposicao>> {
+}, revalidate?: number): Promise<PaginatedResponse<Proposicao>> {
   try {
-    return await apiFetch(buildUrl('/proposicoes', params as Record<string, string | number | undefined>))
+    return await apiFetch(buildUrl('/proposicoes', params as Record<string, string | number | undefined>), revalidate)
   } catch (err) {
     throw comContexto(err, `Falha ao buscar proposições`)
   }
@@ -359,9 +417,9 @@ export async function fetchTramitacoesProposicao(id: number): Promise<PaginatedR
 
 // ── Partidos ─────────────────────────────────────────────
 
-export async function fetchPartidos(params?: { itens?: number; pagina?: number }): Promise<PaginatedResponse<PartidoItem>> {
+export async function fetchPartidos(params?: { itens?: number; pagina?: number }, revalidate?: number): Promise<PaginatedResponse<PartidoItem>> {
   try {
-    return await apiFetch(buildUrl('/partidos', { itens: 100, ...params } as Record<string, string | number | undefined>))
+    return await apiFetch(buildUrl('/partidos', { itens: 100, ...params } as Record<string, string | number | undefined>), revalidate)
   } catch (err) {
     throw comContexto(err, `Falha ao buscar partidos`)
   }

@@ -5,6 +5,8 @@ interface StatCardProps {
   valor: string | number
   icone: LucideIcon
   cor?: 'blue' | 'green' | 'purple' | 'orange'
+  /** Aviso curto do próprio card (ex.: dado indisponível). */
+  nota?: string
 }
 
 const corClasses: Record<string, { bg: string; icon: string }> = {
@@ -14,7 +16,7 @@ const corClasses: Record<string, { bg: string; icon: string }> = {
   orange: { bg: 'bg-orange-50', icon: 'text-orange-600' },
 }
 
-export default function StatCard({ titulo, valor, icone: Icone, cor = 'blue' }: StatCardProps) {
+export default function StatCard({ titulo, valor, icone: Icone, cor = 'blue', nota }: StatCardProps) {
   const cores = corClasses[cor]
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 flex items-center gap-4">
@@ -24,6 +26,7 @@ export default function StatCard({ titulo, valor, icone: Icone, cor = 'blue' }: 
       <div>
         <p className="text-sm text-gray-500">{titulo}</p>
         <p className="text-2xl font-bold text-gray-800">{valor}</p>
+        {nota && <p role="status" className="text-xs text-amber-700 mt-0.5">{nota}</p>}
       </div>
     </div>
   )

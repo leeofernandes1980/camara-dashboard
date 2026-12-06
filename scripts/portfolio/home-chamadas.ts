@@ -1,24 +1,20 @@
 /**
- * Repete as 6 chamadas da Home (as mesmas funções de src/lib/api.ts, em paralelo, sem cache)
+ * Repete as chamadas da Home (os mesmos loaders de src/lib/home.ts, em paralelo; fora do Next não há cache de dados)
  * e conta falhas por chamada e por classe de erro (rede, timeout, http + status).
  *
  * Uso: npx tsx scripts/portfolio/home-chamadas.ts [--n 30] [--pausa 3000]
  */
 import { parseArgs } from 'node:util'
 import { ApiCamaraError } from '../../src/lib/erros'
-import { fetchDeputados, fetchPartidos, fetchProposicoes, fetchTodasVotacoes, fetchTotalVotacoes, fetchVotacoes } from '../../src/lib/api'
-import { ID_PLENARIO } from '../../src/lib/votacoes'
-import { anoAtual, data30DiasAtrasISO, dataHojeISO } from '../../src/lib/utils'
+import { carregarDeputadosDestaque, carregarPartidos, carregarProposicoesRecentes, carregarResultadosPlenario, carregarVotacoesRecentes } from '../../src/lib/home'
 
 const { values } = parseArgs({ options: { n: { type: 'string', default: '30' }, pausa: { type: 'string', default: '3000' } } })
-const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
 const CHAMADAS: Record<string, () => Promise<unknown>> = {
-  deputados: () => fetchDeputados({ itens: 8 }),
-  votacoes: () => fetchVotacoes({ ...periodo, itens: 6, ordem: 'DESC', ordenarPor: 'dataHoraRegistro' }),
-  proposicoes: () => fetchProposicoes({ ano: anoAtual(), itens: 6, ordem: 'DESC', ordenarPor: 'ano' }),
-  partidos: () => fetchPartidos({ itens: 100 }),
-  totalVotacoes: () => fetchTotalVotacoes(periodo),
-  votacoesPlenario: () => fetchTodasVotacoes({ ...periodo, idOrgao: ID_PLENARIO }),
+  deputados: carregarDeputadosDestaque,
+  votacoesRecentesETotal: carregarVotacoesRecentes,
+  proposicoes: carregarProposicoesRecentes,
+  partidos: carregarPartidos,
+  votacoesPlenario: carregarResultadosPlenario,
 }
 
 async function main() {
