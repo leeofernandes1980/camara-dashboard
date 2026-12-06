@@ -242,6 +242,73 @@ Foram 5 notas, todas do deputado 204379 (meses 2, 3, 4, 6 e 7). Três exemplos:
 | 204379 | 3 | Divulgação da atividade | 7920092 | 45 | 16.142,92 / 0,00 / −16.142,92 | 16.142,90 / 0,00 / 16.142,90 |
 | 204379 | 4 | Divulgação da atividade | 7941918 | 51 | 16.142,92 / 0,00 / −16.142,92 | 16.142,90 / 0,00 / 16.142,90 |
 
+## Divergências documento − glosa acima de R$ 1,00
+
+Verificação feita em 06/12/2026, só leitura (nenhum cálculo do painel foi alterado). Script: [scripts/portfolio/divergencias-doc-glosa.ts](../scripts/portfolio/divergencias-doc-glosa.ts).
+
+### O que foi medido
+
+Para cada lançamento, compara o valor que o painel usa (`valorDespesa`, regra B) com `valorDocumento − valorGlosa`. É a mesma conferência que o servidor registra em log; uma divergência é uma diferença maior que R$ 1,00. Divergência não é erro de soma: mostra onde o `valorLiquido` da API não é igual a documento − glosa.
+
+- **Origem:** API de Dados Abertos (`/deputados?idLegislatura=N` e `/deputados/{id}/despesas?ano=A&idLegislatura=N`, todas as páginas), com a regra de legislaturas desta página; todos os deputados que exerceram mandato em cada ano.
+- **Coleta:** 2026-12-06 entre 12:19 e 12:46 UTC (2025 às 12:19, 2019 às 12:29, 2020 às 12:32, 2021 às 12:35, 2022 às 12:37, 2023 às 12:40, 2024 às 12:43 e 2026 às 12:46). Nenhuma falha de coleta em nenhum ano.
+- **2026** é parcial: o ano ainda não terminou na data da coleta.
+
+### Quantidade por tipo de despesa e por ano
+
+| Tipo de despesa | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Telefonia | 338 | 103 | 112 | 50 | 55 | 28 | 17 | 13 | 716 |
+| Manutenção de escritório de apoio à atividade parlamentar | 72 | 59 | 91 | 70 | 40 | 39 | 49 | 15 | 435 |
+| Divulgação da atividade parlamentar | 30 | 40 | 36 | 24 | 59 | 66 | 53 | 8 | 316 |
+| Combustíveis e lubrificantes | 27 | 51 | 16 | 30 | 35 | 25 | 21 | 16 | 221 |
+| Locação ou fretamento de veículos automotores | 27 | 13 | 25 | 27 | 32 | 47 | 43 | 5 | 219 |
+| Fornecimento de alimentação do parlamentar | 122 | 20 | 5 | 11 | 8 | 7 | 5 | 4 | 182 |
+| Serviço de táxi, pedágio e estacionamento | 78 | 2 | 6 | 16 | 31 | 13 | 19 | 5 | 170 |
+| Consultorias, pesquisas e trabalhos técnicos | 7 | 7 | 28 | 12 | 2 | 0 | 0 | 0 | 56 |
+| Hospedagem,exceto do parlamentar no distrito federal | 14 | 2 | 4 | 3 | 14 | 3 | 10 | 5 | 55 |
+| Passagem aérea - reembolso | 2 | 0 | 3 | 0 | 9 | 3 | 2 | 0 | 19 |
+| Locação ou fretamento de aeronaves | 2 | 0 | 0 | 1 | 1 | 1 | 0 | 3 | 8 |
+| Serviço de segurança prestado por empresa especializada | 3 | 1 | 0 | 1 | 1 | 0 | 1 | 0 | 7 |
+| Assinatura de publicações | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 4 |
+| Passagens terrestres, marítimas ou fluviais | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
+| Serviços postais | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Locação ou fretamento de embarcações | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Participação em curso, palestra ou evento similar | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| **Divergentes** | 727 | 298 | 327 | 246 | 287 | 233 | 220 | 75 | **2.413** |
+| **Lançamentos no ano** | 289.018 | 166.804 | 218.014 | 208.932 | 231.869 | 232.041 | 235.726 | 174.950 | **1.757.354** |
+| Deputados analisados | 949 | 613 | 613 | 613 | 929 | 648 | 648 | 648 | |
+
+No total, 2.413 de 1.757.354 lançamentos (0,14%).
+
+### O que está por trás das divergências (2025, conferido no arquivo oficial)
+
+As 220 divergências de 2025 foram casadas com o arquivo anual `Ano-2025.csv` pelo `ideDocumento` (o `codDocumento` da API). As 220 têm linha no arquivo. A comparação é entre o valor do painel e o `vlrLiquido` de alguma linha do arquivo para o mesmo documento (tolerância de R$ 0,03).
+
+| Grupo (2025) | Lançamentos | Painel igual ao arquivo | O que acontece |
+|---|---|---|---|
+| Glosa zero e líquido menor que o documento | 159 | 154 (mais 5 com diferença de R$ 0,03 a R$ 0,05, arredondamento do arquivo) | A API e o arquivo trazem o líquido já descontado, sem registrar glosa. O painel usa o líquido |
+| Segunda linha do mesmo documento com líquido zero | 51 | 51 | A API e o arquivo repetem o documento numa 2ª linha com `valorLiquido` 0. O painel soma 0 nessa linha, como o arquivo |
+| Glosa maior que zero e líquido diferente de documento − glosa | 10 | 9 | O líquido registrado não é documento − glosa |
+
+Um lançamento de 2025 **não** bate com o arquivo: deputado 98057, mês 1, documento 7877201 (locação de veículos). A API traz documento 6.805,82, glosa 528,49 e líquido 528,49; o arquivo traz documento 6.805,82, glosa 528,49 e líquido 5.748,84. Nenhum dos dois líquidos é documento − glosa (6.277,33). Diferença entre o painel e o arquivo: R$ 5.220,35.
+
+O grupo "líquido zero" aparece em todos os anos (divergências com `valorLiquido` zero: 2019: 291, 2020: 138, 2021: 61, 2022: 45, 2023: 101, 2024: 63, 2025: 51, 2026: 33). Só 2025 foi casado com o arquivo; nos outros anos a causa não foi conferida.
+
+O arquivo baixado hoje é outra versão da que está em "Parâmetros da coleta": `Last-Modified` de 06/12/2026 06:42:58 GMT, baixado às 12:46 UTC, SHA-256 `f8665d118fe31fb816506913e17d96e396d5081ec8818fe960161f0569b2d08d`.
+
+### Três exemplos completos (2025)
+
+Valores em R$. "API" é a resposta de `/deputados/{id}/despesas?ano=2025`, coletada em 2026-12-06 às 12:47 UTC; "Arquivo" é a linha de `Ano-2025.csv` com o mesmo `ideDocumento`.
+
+| Grupo | Deputado (id) | Mês | Tipo | codDocumento | Nº documento | API: documento / glosa / líquido | Arquivo: documento / glosa / líquido | Painel | Documento − glosa |
+|---|---|---|---|---|---|---|---|---|---|
+| Glosa zero, líquido menor | 121948 | 12 | Manutenção de escritório | 8039770 | S/N | 5.000,00 / 0,00 / −3.692,33 | 5.000,00 / 0,00 / 3.692,33 | 3.692,33 | 5.000,00 |
+| Glosa maior que zero | 204376 | 8 | Divulgação da atividade | 7978679 | 143 | 6.500,00 / 1.467,64 / −4.419,00 | 6.500,00 / 1.467,64 / 4.419,00 | 4.419,00 | 5.032,36 |
+| 2ª linha com líquido zero | 178835 | 8 | Locação de veículos | 7976889 | 25985 | 4.900,00 / 0,00 / 0,00 (2ª linha; a 1ª vem com −4.900,00) | 4.900,00 / 0,00 / 0,00 (2ª linha; a 1ª vem com 4.900,00) | 0,00 (a 1ª linha dá 4.900,00) | 4.900,00 |
+
+No terceiro exemplo, a API e o arquivo têm duas linhas com o mesmo documento: a soma do painel (4.900,00 + 0,00) é igual à do arquivo.
+
 ## Regra adotada: B, com salvaguarda
 
 Implementada em `valorDespesa` ([src/lib/despesas.ts](../src/lib/despesas.ts)):
