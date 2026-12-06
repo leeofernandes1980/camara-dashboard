@@ -1,45 +1,17 @@
 export const dynamic = 'force-dynamic'
 
-import { Suspense } from 'react'
-import { Users, Vote, Building2, Calendar, FileText, BarChart3 } from 'lucide-react'
+import { Users, Calendar } from 'lucide-react'
 import Link from 'next/link'
 import StatCard from '@/components/ui/StatCard'
-import LoadingSpinner from '@/components/ui/LoadingSpinner'
-import VotacaoCard from '@/components/votacoes/VotacaoCard'
-import DeputadoCard from '@/components/deputados/DeputadoCard'
-import ProposicaoCard from '@/components/proposicoes/ProposicaoCard'
-import { fetchDeputados, fetchVotacoes, fetchProposicoes, fetchPartidos, fetchTotalVotacoes, fetchTodasVotacoes } from '@/lib/api'
-import { contarResultados, ID_PLENARIO } from '@/lib/votacoes'
-import { algumaFalha } from '@/lib/erros'
-import AvisoApiIndisponivel from '@/components/ui/AvisoApiIndisponivel'
-import { data30DiasAtrasISO, dataHojeISO, anoAtual } from '@/lib/utils'
+import { DeputadosEmDestaque, indicadoresDinamicos, ProposicoesRecentes, VotacoesRecentes } from '@/components/home/BlocosHome'
+import { dataHojeISO } from '@/lib/utils'
 
-async function HomeContent() {
-  const periodo = { dataInicio: data30DiasAtrasISO(), dataFim: dataHojeISO() }
-  const [resDeputados, resVotacoes, resProposicoes, resPartidos, resTotal, resPlenario] =
-    await Promise.allSettled([
-      fetchDeputados({ itens: 8 }),
-      fetchVotacoes({ ...periodo, itens: 6, ordem: 'DESC', ordenarPor: 'dataHoraRegistro' }),
-      fetchProposicoes({ ano: anoAtual(), itens: 6, ordem: 'DESC', ordenarPor: 'ano' }),
-      fetchPartidos({ itens: 100 }),
-      // Total do período via X-Total-Count (antes contava só os cards baixados)
-      fetchTotalVotacoes(periodo),
-      // A API não filtra por resultado: conta aprovadas/rejeitadas nas votações do Plenário
-      fetchTodasVotacoes({ ...periodo, idOrgao: ID_PLENARIO }),
-    ])
-
-  const deputados = resDeputados.status === 'fulfilled' ? resDeputados.value.dados : []
-  const votacoes = resVotacoes.status === 'fulfilled' ? resVotacoes.value.dados : []
-  const proposicoes = resProposicoes.status === 'fulfilled' ? resProposicoes.value.dados : []
-  const totalPartidos = resPartidos.status === 'fulfilled' ? resPartidos.value.dados.length : '—'
-  const houveFalha = algumaFalha(resDeputados, resVotacoes, resProposicoes, resPartidos, resTotal, resPlenario)
-
-  const fmt = (n: number) => n.toLocaleString('pt-BR')
-  const totalVotacoes = resTotal.status === 'fulfilled' ? fmt(resTotal.value) : '—'
-  const resultados = resPlenario.status === 'fulfilled' ? contarResultados(resPlenario.value) : null
-  const aprovadas = resultados ? fmt(resultados.aprovadas) : '—'
-  const rejeitadas = resultados ? fmt(resultados.rejeitadas) : '—'
-
+/**
+ * Cada bloco da Home carrega (e falha) sozinho, com o próprio Suspense e o próprio aviso:
+ * uma chamada lenta ou com erro não derruba a página inteira. Os dados vêm do cache de 5 min.
+ */
+export default function HomePage() {
+  const indicadores = indicadoresDinamicos()
   return (
     <div className="space-y-8">
       <div>
@@ -49,15 +21,13 @@ async function HomeContent() {
         </p>
       </div>
 
-      {houveFalha && <AvisoApiIndisponivel />}
-
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <StatCard titulo="Deputados Federais" valor={513} icone={Users} cor="blue" />
-        <StatCard titulo="Votações (30 dias)" valor={totalVotacoes} icone={Vote} cor="green" />
-        <StatCard titulo="Partidos com bancada" valor={totalPartidos} icone={Building2} cor="purple" />
-        <StatCard titulo="Aprovadas no Plenário (30 dias)" valor={aprovadas} icone={Vote} cor="green" />
-        <StatCard titulo="Rejeitadas no Plenário (30 dias)" valor={rejeitadas} icone={Vote} cor="orange" />
+        {indicadores.votacoes}
+        {indicadores.partidos}
+        {indicadores.aprovadas}
+        {indicadores.rejeitadas}
         <StatCard titulo="Legislatura Atual" valor={57} icone={Calendar} cor="blue" />
       </div>
 
@@ -77,62 +47,11 @@ async function HomeContent() {
         ))}
       </div>
 
-      {/* Votações recentes */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-700">Votações Recentes (30 dias)</h2>
-          <Link href="/votacoes" className="text-sm text-blue-600 hover:underline">Ver todas →</Link>
-        </div>
-        {resVotacoes.status === 'rejected' ? (
-          <p className="text-gray-400 text-sm">Não foi possível carregar as votações (API da Câmara indisponível).</p>
-        ) : votacoes.length === 0 ? (
-          <p className="text-gray-400 text-sm">Nenhuma votação encontrada no período.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {votacoes.map((v) => <VotacaoCard key={v.id} votacao={v} />)}
-          </div>
-        )}
-      </div>
+      <VotacoesRecentes />
 
-      {/* Proposições recentes */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-700">Proposições Recentes ({anoAtual()})</h2>
-          <Link href="/proposicoes" className="text-sm text-blue-600 hover:underline">Ver todas →</Link>
-        </div>
-        {resProposicoes.status === 'rejected' ? (
-          <p className="text-gray-400 text-sm">Não foi possível carregar as proposições (API da Câmara indisponível).</p>
-        ) : proposicoes.length === 0 ? (
-          <p className="text-gray-400 text-sm">Nenhuma proposição encontrada.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {proposicoes.map((p) => <ProposicaoCard key={p.id} proposicao={p} />)}
-          </div>
-        )}
-      </div>
+      <ProposicoesRecentes />
 
-      {/* Deputados em destaque */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-700">Deputados em Destaque</h2>
-          <Link href="/deputados" className="text-sm text-blue-600 hover:underline">Ver todos →</Link>
-        </div>
-        {deputados.length === 0 ? (
-          <p className="text-gray-400 text-sm">Não foi possível carregar os deputados (API da Câmara indisponível).</p>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 gap-4">
-            {deputados.map((d) => <DeputadoCard key={d.id} deputado={d} />)}
-          </div>
-        )}
-      </div>
+      <DeputadosEmDestaque />
     </div>
-  )
-}
-
-export default function HomePage() {
-  return (
-    <Suspense fallback={<LoadingSpinner />}>
-      <HomeContent />
-    </Suspense>
   )
 }

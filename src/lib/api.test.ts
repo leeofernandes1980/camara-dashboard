@@ -8,6 +8,10 @@ import {
   fetchTodasVotacoes,
   fetchVotacao,
   ESPERA_REPETICAO_MS,
+  ESPERA_429_MAX_MS,
+  ESPERA_429_MIN_MS,
+  esperaAntesDeRepetir,
+  fetchVotacoesComTotal,
   PRIMEIRA_TENTATIVA_MS,
   TIMEOUT_MS,
 } from './api'
@@ -231,7 +235,7 @@ describe('repetição única em falha transitória', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it.each([400, 404, 429])('não repete em HTTP %i', async (status) => {
+  it.each([400, 404])('não repete em HTTP %i', async (status) => {
     const fetchMock = vi.fn().mockResolvedValue(falha(status))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -248,6 +252,62 @@ describe('repetição única em falha transitória', () => {
     await vi.runAllTimersAsync()
     expect((await pendente).tipo).toBe('http')
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('429 sem Retry-After: espera de 1 a 2 s (com jitter) e repete uma vez', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const fetchMock = vi.fn().mockResolvedValueOnce(falha(429)).mockResolvedValueOnce(ok({ dados: [], links: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const promessa = fetchDeputados()
+    const espera = ESPERA_429_MIN_MS + Math.floor(0.5 * (ESPERA_429_MAX_MS - ESPERA_429_MIN_MS))
+    await vi.advanceTimersByTimeAsync(espera - 1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await expect(promessa).resolves.toEqual({ dados: [], links: [] })
+    vi.restoreAllMocks()
+  })
+
+  it('429 com Retry-After: espera o que a API pediu', async () => {
+    const com429 = { ok: false, status: 429, headers: { get: (k: string) => (k === 'retry-after' ? '3' : null) }, json: () => Promise.resolve({}) }
+    const fetchMock = vi.fn().mockResolvedValueOnce(com429).mockResolvedValueOnce(ok({ dados: [], links: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const promessa = fetchDeputados()
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await promessa
+  })
+
+  it('429 com Retry-After que não cabe nos 15 s: não repete', async () => {
+    const com429 = { ok: false, status: 429, headers: { get: () => '20' }, json: () => Promise.resolve({}) }
+    const fetchMock = vi.fn().mockResolvedValue(com429)
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pendente = fetchDeputados().catch((e) => e)
+    await vi.runAllTimersAsync()
+    expect((await pendente).status).toBe(429)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('429 persistente: uma repetição só e o erro final é o 429', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(falha(429))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pendente = fetchDeputados().catch((e) => e)
+    await vi.runAllTimersAsync()
+    expect((await pendente).status).toBe(429)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('esperaAntesDeRepetir: 500 ms para 5xx; 1–2 s para 429; Retry-After manda', () => {
+    expect(esperaAntesDeRepetir(new ApiCamaraError('http', 'x', 503))).toBe(ESPERA_REPETICAO_MS)
+    expect(esperaAntesDeRepetir(new ApiCamaraError('http', 'x', 429), () => 0)).toBe(ESPERA_429_MIN_MS)
+    expect(esperaAntesDeRepetir(new ApiCamaraError('http', 'x', 429), () => 0.999)).toBe(ESPERA_429_MAX_MS - 1)
+    expect(esperaAntesDeRepetir(new ApiCamaraError('http', 'x', 429, 4_000), () => 0)).toBe(4_000)
   })
 
   it('registra no log do servidor a classe do erro e a URL de cada tentativa que falha', async () => {
@@ -347,5 +407,81 @@ describe('fetchDespesasDeputado (cache por ano)', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1][1].cache).toBe('no-store')
+  })
+})
+
+describe('fetchVotacoesComTotal (uma requisição: lista + X-Total-Count)', () => {
+  const resposta = (dados: unknown[], total: string | null) => ({
+    ok: true,
+    status: 200,
+    headers: { get: (k: string) => (k === 'x-total-count' ? total : null) },
+    json: () => Promise.resolve({ dados, links: [] }),
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('devolve a lista e o total com uma só chamada, usando o cache pedido', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(resposta([{ id: '1' }], '1882'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await fetchVotacoesComTotal({ dataInicio: '2026-11-06', dataFim: '2026-12-06', itens: 6 }, 300)
+    expect(res).toEqual({ dados: [{ id: '1' }], total: 1882 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toContain('/votacoes?')
+    expect(url).toContain('itens=6')
+    expect(init.cache).toBe('force-cache')
+    expect(init.next.revalidate).toBe(300)
+  })
+
+  it('lança (em vez de devolver vazio) quando o cabeçalho X-Total-Count falta', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta([{ id: '1' }], null)))
+    const pendente = fetchVotacoesComTotal({ itens: 6 }, 300).catch((e) => e)
+    await vi.runAllTimersAsync()
+    expect(await pendente).toBeInstanceOf(ApiCamaraError)
+  })
+
+  it('lança quando a lista vem vazia mas o total diz que há votações (resposta incoerente)', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta([], '40')))
+    const pendente = fetchVotacoesComTotal({ itens: 6 }, 300).catch((e) => e)
+    await vi.runAllTimersAsync()
+    const err = await pendente
+    expect(err).toBeInstanceOf(ApiCamaraError)
+    expect(err.detalhe).toContain('Lista vazia')
+  })
+
+  it('lista vazia com total 0 é confirmada sem cache antes de ser aceita', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(resposta([], '0'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await fetchVotacoesComTotal({ itens: 6 }, 300)
+    expect(res).toEqual({ dados: [], total: 0 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].cache).toBe('no-store')
+  })
+
+  it('a confirmação sem cache pode trazer dados: vale o resultado novo', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(resposta([], '0')).mockResolvedValueOnce(resposta([{ id: '9' }], '12'))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await fetchVotacoesComTotal({ itens: 6 }, 300)).toEqual({ dados: [{ id: '9' }], total: 12 })
+  })
+})
+
+describe('fetchTodasVotacoes (cache configurável)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const pagina = { ok: true, status: 200, json: () => Promise.resolve({ dados: [{ id: '1', aprovacao: 1 }], links: [] }) }
+
+  it('usa 15 min por padrão e o revalidate pedido quando informado', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(pagina)
+    vi.stubGlobal('fetch', fetchMock)
+    await fetchTodasVotacoes({ idOrgao: 180 })
+    await fetchTodasVotacoes({ idOrgao: 180 }, 20, 300)
+    expect(fetchMock.mock.calls[0][1].next.revalidate).toBe(900)
+    expect(fetchMock.mock.calls[1][1].next.revalidate).toBe(300)
   })
 })

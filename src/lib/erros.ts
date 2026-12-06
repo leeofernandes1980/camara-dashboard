@@ -12,13 +12,16 @@ export class ApiCamaraError extends Error {
   readonly tipo: TipoErroApi
   readonly status?: number
   readonly detalhe: string
+  /** Espera pedida pela API em `Retry-After` (só em 429), em ms. */
+  readonly retryAfterMs: number | null
 
-  constructor(tipo: TipoErroApi, detalhe: string, status?: number) {
+  constructor(tipo: TipoErroApi, detalhe: string, status?: number, retryAfterMs: number | null = null) {
     super(MENSAGEM_API_INDISPONIVEL)
     this.name = 'ApiCamaraError'
     this.tipo = tipo
     this.status = status
     this.detalhe = detalhe
+    this.retryAfterMs = retryAfterMs
   }
 }
 
@@ -64,6 +67,6 @@ export function algumaFalha(...resultados: PromiseSettledResult<unknown>[]): boo
 
 /** Mantém tipo/status de um ApiCamaraError e acrescenta o contexto ao detalhe técnico. */
 export function comContexto(err: unknown, contexto: string): ApiCamaraError {
-  if (err instanceof ApiCamaraError) return new ApiCamaraError(err.tipo, `${contexto}: ${err.detalhe}`, err.status)
+  if (err instanceof ApiCamaraError) return new ApiCamaraError(err.tipo, `${contexto}: ${err.detalhe}`, err.status, err.retryAfterMs)
   return new ApiCamaraError('rede', `${contexto}: ${(err as Error)?.message ?? String(err)}`)
 }
