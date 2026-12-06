@@ -22,6 +22,8 @@ As imagens são geradas a partir da produção por scripts reproduzíveis em [sc
 
 Os valores de despesas CEAP foram conferidos contra o arquivo anual oficial da Câmara, lançamento a lançamento: a regra de cálculo do painel bateu em 1.131 de 1.131 lançamentos casados de 3 deputados em 2025, e a diferença de total entre API e arquivo foi explicada centavo a centavo. O relatório completo, com método, exemplos, limites do arquivo oficial e a regra de legislaturas, está em [docs/validacao-despesas.md](docs/validacao-despesas.md).
 
+Inconsistências reportadas à Câmara: [issue #386](https://github.com/CamaraDosDeputados/dados-abertos/issues/386).
+
 ---
 
 ## Visão Geral

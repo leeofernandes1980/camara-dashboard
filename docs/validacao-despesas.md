@@ -340,3 +340,12 @@ Implementada em `valorDespesa` ([src/lib/despesas.ts](../src/lib/despesas.ts)):
 - **Na tela:** as tabelas de despesas e o ranking informam que o sinal do `valorLiquido` é corrigido.
 
 Os testes ficam em [src/lib/despesas.test.ts](../src/lib/despesas.test.ts). Cobrem o sinal invertido, o crédito legítimo, o valor já positivo e a glosa ausente (3.548,49 / 3.309,04).
+
+## Relato à Câmara
+
+Em 06/12/2026 as duas inconsistências desta página foram reportadas à Câmara dos Deputados na issue [CamaraDosDeputados/dados-abertos#386](https://github.com/CamaraDosDeputados/dados-abertos/issues/386), "Despesas CEAP: sinal invertido em valorLiquido na API e lacuna de passagens SIGEPA no arquivo Ano-2025":
+
+- o sinal invertido de `valorLiquido` na API (seção "Resultado");
+- a ausência, no arquivo anual de 2025, das passagens aéreas SIGEPA a partir de agosto (seção "Cobertura do arquivo oficial").
+
+Situação em 06/12/2026: issue aberta, sem resposta registrada aqui. Se a Câmara corrigir a API ou o arquivo, esta página e a regra B (salvaguarda em `valorDespesa`) devem ser revistas.
