@@ -7,6 +7,8 @@ import {
   fetchTotalVotacoes,
   fetchTodasVotacoes,
   fetchVotacao,
+  ESPERA_REPETICAO_MS,
+  PRIMEIRA_TENTATIVA_MS,
   TIMEOUT_MS,
 } from './api'
 
@@ -21,6 +23,9 @@ function mockFetchOnce(body: unknown, ok = true, status = 200) {
 describe('fetchDeputados', () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('monta a URL com os parâmetros de busca', async () => {
@@ -45,9 +50,13 @@ describe('fetchDeputados', () => {
   })
 
   it('lança ApiCamaraError com mensagem amigável e contexto técnico no detalhe', async () => {
-    vi.stubGlobal('fetch', mockFetchOnce({}, false, 500))
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) }))
 
-    const err = await fetchDeputados().catch((e) => e)
+    const pendente = fetchDeputados().catch((e) => e)
+    await vi.runAllTimersAsync()
+    const err = await pendente
+    vi.useRealTimers()
     expect(err).toBeInstanceOf(ApiCamaraError)
     expect(err.message).toBe(MENSAGEM_API_INDISPONIVEL)
     expect(err.message).not.toContain('http')
@@ -125,18 +134,23 @@ describe('timeout e classificação de erros', () => {
     vi.unstubAllGlobals()
   })
 
-  it(`aborta a chamada após ${TIMEOUT_MS / 1000}s e lança erro do tipo timeout`, async () => {
+  it(`aborta a chamada e a repetição dentro de ${TIMEOUT_MS / 1000}s no total e lança erro do tipo timeout`, async () => {
     vi.useFakeTimers()
     // fetch que só termina quando o sinal de abort dispara (API travada)
-    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_, rejeitar) => {
+    const fetchMock = vi.fn((_url: string, init: RequestInit) => new Promise((_, rejeitar) => {
       init.signal?.addEventListener('abort', () => rejeitar(new DOMException('aborted', 'AbortError')))
-    })))
+    }))
+    vi.stubGlobal('fetch', fetchMock)
 
     const promessa = fetchVotacao('1-1').catch((e) => e)
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1)
     let terminou = false
     void promessa.then(() => { terminou = true })
-    await Promise.resolve()
+
+    await vi.advanceTimersByTimeAsync(PRIMEIRA_TENTATIVA_MS)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(ESPERA_REPETICAO_MS)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - PRIMEIRA_TENTATIVA_MS - ESPERA_REPETICAO_MS - 1)
     expect(terminou).toBe(false)
 
     await vi.advanceTimersByTimeAsync(1)
@@ -147,18 +161,107 @@ describe('timeout e classificação de erros', () => {
   })
 
   it('falha de rede vira ApiCamaraError do tipo rede', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('fetch failed')))
-    const err = await fetchVotacao('1-1').catch((e) => e)
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
+    const pendente = fetchVotacao('1-1').catch((e) => e)
+    await vi.runAllTimersAsync()
+    const err = await pendente
     expect(err).toBeInstanceOf(ApiCamaraError)
     expect(err.tipo).toBe('rede')
   })
 
   it('isNaoEncontrado só é verdadeiro quando a API respondeu 404', async () => {
+    vi.useFakeTimers()
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
-      .mockResolvedValueOnce({ ok: false, status: 503, json: () => Promise.resolve({}) }))
+      .mockResolvedValue({ ok: false, status: 503, json: () => Promise.resolve({}) }))
     expect(isNaoEncontrado(await fetchVotacao('1-1').catch((e) => e))).toBe(true)
-    expect(isNaoEncontrado(await fetchVotacao('1-1').catch((e) => e))).toBe(false)
+    const pendente = fetchVotacao('1-1').catch((e) => e)
+    await vi.runAllTimersAsync()
+    expect(isNaoEncontrado(await pendente)).toBe(false)
+  })
+})
+
+describe('repetição única em falha transitória', () => {
+  const ok = (corpo: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(corpo) })
+  const falha = (status: number) => ({ ok: false, status, json: () => Promise.resolve({}) })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('repete uma vez, após ~500 ms, quando a conexão falha, e devolve os dados', async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed')).mockResolvedValueOnce(ok({ dados: [{ id: 7 }], links: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const promessa = fetchDeputados()
+    await vi.advanceTimersByTimeAsync(ESPERA_REPETICAO_MS - 1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect((await promessa).dados).toEqual([{ id: 7 }])
+  })
+
+  it('repete uma vez em 5xx e devolve os dados', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(falha(503)).mockResolvedValueOnce(ok({ dados: [], links: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const promessa = fetchDeputados()
+    await vi.runAllTimersAsync()
+    await expect(promessa).resolves.toEqual({ dados: [], links: [] })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('repete uma vez quando o primeiro prazo estoura', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce((_url: string, init: RequestInit) => new Promise((_, rejeitar) => {
+        init.signal?.addEventListener('abort', () => rejeitar(new DOMException('aborted', 'AbortError')))
+      }))
+      .mockResolvedValueOnce(ok({ dados: [], links: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const promessa = fetchDeputados()
+    await vi.runAllTimersAsync()
+    await expect(promessa).resolves.toEqual({ dados: [], links: [] })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([400, 404, 429])('não repete em HTTP %i', async (status) => {
+    const fetchMock = vi.fn().mockResolvedValue(falha(status))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const err = await fetchDeputados().catch((e) => e)
+    expect(err.status).toBe(status)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('faz no máximo uma repetição (2 chamadas no total)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(falha(500))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pendente = fetchDeputados().catch((e) => e)
+    await vi.runAllTimersAsync()
+    expect((await pendente).tipo).toBe('http')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a duração total nunca passa de TIMEOUT_MS', async () => {
+    const fetchMock = vi.fn((_url: string, init: RequestInit) => new Promise((_, rejeitar) => {
+      init.signal?.addEventListener('abort', () => rejeitar(new DOMException('aborted', 'AbortError')))
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const inicio = Date.now()
+    const pendente = fetchDeputados().catch((e) => e)
+    await vi.runAllTimersAsync()
+    await pendente
+    expect(Date.now() - inicio).toBeLessThanOrEqual(TIMEOUT_MS)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })
 
