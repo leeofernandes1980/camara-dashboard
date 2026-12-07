@@ -22,7 +22,6 @@
 
 # misc
 .DS_Store
-*.pem
 
 # debug
 npm-debug.log*
@@ -32,6 +31,22 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+.env.*
+*.env
+
+# chaves e credenciais
+*.key
+*.pem
+credentials.json
+credentials*.json
+.npmrc
+
+# configuração local de agente (permissões desta máquina)
+.claude/settings.local.json
+
+# relatórios do Playwright
+playwright-report/
+test-results/
 
 # vercel
 .vercel
