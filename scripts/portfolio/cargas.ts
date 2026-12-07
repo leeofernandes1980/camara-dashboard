@@ -31,9 +31,14 @@ async function main() {
         const sep = caminho.includes('?') ? '&' : '?'
         const resp = await page.goto(`${base}${caminho}${sep}carga=${Date.now()}-${i}`, { waitUntil: 'networkidle', timeout: 90_000 })
         await page.getByText(espera).first().waitFor({ timeout: 60_000 })
+        // A Home faz streaming por card: espera os blocos terminarem de carregar.
+        await page.waitForFunction(() => !/Carregando/i.test(document.body.innerText), null, { timeout: 60_000 })
         const texto = await page.locator('body').innerText()
-        if (/indispon[ií]vel/i.test(texto)) indisponivel++
-        console.log(`${nome} #${i}: HTTP ${resp?.status()} ${/indispon[ií]vel/i.test(texto) ? 'INDISPONÍVEL' : 'ok'}`)
+        const aviso = /indispon[ií]vel/i.test(texto)
+        const cardsTraco = await page.locator('p.text-2xl', { hasText: /^—$/ }).count()
+        if (aviso || cardsTraco > 0) indisponivel++
+        const hora = new Date().toISOString().slice(11, 19)
+        console.log(`${hora}Z ${nome} #${i}: HTTP ${resp?.status()} ${aviso || cardsTraco > 0 ? `PROBLEMA (aviso indisponível: ${aviso ? 'sim' : 'não'}; cards "—": ${cardsTraco})` : 'ok'}`)
       } catch (e) {
         outras++
         console.log(`${nome} #${i}: falha da medição (${(e as Error).message.split('\n')[0]})`)
@@ -41,7 +46,7 @@ async function main() {
       await ctx.close()
       await new Promise((r) => setTimeout(r, Number(values.pausa)))
     }
-    console.log(`== ${nome}: ${indisponivel} "indisponível" e ${outras} falhas de medição em ${values.n} cargas (${((Date.now() - t0) / 60000).toFixed(1)} min)`)
+    console.log(`== ${nome}: ${indisponivel} cargas com "indisponível" ou card "—" e ${outras} falhas de medição em ${values.n} cargas (${((Date.now() - t0) / 60000).toFixed(1)} min)`)
   }
   await browser.close()
 }
