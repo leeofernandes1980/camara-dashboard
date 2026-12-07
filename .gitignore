@@ -41,6 +41,9 @@ credentials.json
 credentials*.json
 .npmrc
 
+# configuração local de agente (permissões desta máquina)
+.claude/settings.local.json
+
 # relatórios do Playwright
 playwright-report/
 test-results/
