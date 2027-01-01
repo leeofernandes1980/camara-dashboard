@@ -27,13 +27,31 @@ function Titulo({ ano, parcialAte }: { ano: number; parcialAte?: string }) {
 
 /** Ranking anual de despesas CEAP lido de um snapshot gerado diariamente (GitHub Actions). */
 export default async function RankingDespesas({ anoPedido }: { anoPedido: number | null }) {
-  // O seletor lista só os anos com snapshot publicado (index.json da branch dados-ranking)
+  // O seletor lista os anos com snapshot publicado (index.json da branch dados-ranking) e o
+  // ano corrente, mesmo antes de ter dados. A página abre no último ano publicado.
   const publicados = await buscarAnosPublicados()
-  const ano =
-    anoPedido !== null && (publicados === null || publicados.includes(anoPedido))
-      ? anoPedido
-      : (publicados?.[0] ?? anoAtual())
-  const anos = publicados && publicados.length > 0 ? publicados : [ano]
+  const atual = anoAtual()
+  const atualSemDados = publicados !== null && publicados.length > 0 && !publicados.includes(atual)
+  const anoDisponivel =
+    publicados === null || (anoPedido !== null && publicados.includes(anoPedido)) || (atualSemDados && anoPedido === atual)
+  const ano = anoPedido !== null && anoDisponivel ? anoPedido : (publicados?.[0] ?? atual)
+  const anos = !publicados?.length ? [ano] : atualSemDados ? [atual, ...publicados] : publicados
+
+  if (atualSemDados && ano === atual) {
+    return (
+      <>
+        <Titulo ano={ano} />
+        <div className="flex flex-col items-center gap-4 py-10">
+          <p className="text-center text-sm text-gray-600">
+            Ainda não há despesas publicadas para {ano}. O ranking aparece aqui depois dos primeiros lançamentos; a
+            atualização é diária.
+          </p>
+          <SeletorAnoRanking ano={ano} anos={anos} />
+        </div>
+      </>
+    )
+  }
+
   const snapshot = await buscarSnapshot(ano)
 
   if (!snapshot) {
