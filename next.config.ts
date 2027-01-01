@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Decidir sobre atualizações fica com o mantenedor: sem lembretes nem bloco no AGENTS.md.
+  experimental: {
+    agentUpgrade: false,
+  },
   images: {
     remotePatterns: [
       {
