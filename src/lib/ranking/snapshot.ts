@@ -186,6 +186,28 @@ export function validarSnapshot(snapshot: SnapshotRanking, anoAtual: number): vo
   }
 }
 
+/** Último mês (1–12) em que o ano corrente pode ainda não ter nenhuma despesa. */
+export const ULTIMO_MES_TOLERADO_SEM_DADOS = 2
+
+/**
+ * Virada do ano: o ano corrente, sem nenhuma despesa, ainda não é um erro. Vale só até
+ * fevereiro, com todas as buscas bem-sucedidas e sem snapshot anterior do ano; fora disso,
+ * a soma zero continua sendo rejeitada por `validarSnapshot`.
+ */
+export function aindaSemDados(
+  snapshot: SnapshotRanking,
+  { anoAtual, mesAtual, existeAnterior }: { anoAtual: number; mesAtual: number; existeAnterior: boolean }
+): boolean {
+  return (
+    snapshot.ano === anoAtual &&
+    mesAtual <= ULTIMO_MES_TOLERADO_SEM_DADOS &&
+    !existeAnterior &&
+    snapshot.completo &&
+    snapshot.deputadosTotal > 0 &&
+    snapshot.deputados.length === 0
+  )
+}
+
 /**
  * Decide o que fazer com o resultado: completo → publica; incompleto com snapshot
  * anterior → falha (mantém o anterior); incompleto sem anterior → publica marcado
