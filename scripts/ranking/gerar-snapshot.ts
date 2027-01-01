@@ -7,12 +7,16 @@
  * Para cada ano: se o resultado vier incompleto e já existir <dir>/<ano>.json, o arquivo
  * anterior é mantido e o processo termina com código 1 no final. Sem arquivo anterior, o
  * snapshot incompleto é gravado com `completo: false` (primeiríssima geração).
+ *
+ * Em janeiro e fevereiro, o ano corrente ainda sem nenhuma despesa não é gravado nem conta
+ * como falha (ver `aindaSemDados`).
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { comRepeticao, ErroHttp, lerRetryAfter } from '../../src/lib/ranking/repeticao'
 import {
+  aindaSemDados,
   anosDoGrupo,
   decidirPublicacao,
   gerarRankingAno,
@@ -32,7 +36,10 @@ const { values } = parseArgs({
   },
 })
 
-const anoAtual = Number(new Intl.DateTimeFormat('en', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(new Date()))
+const noBrasil = (opcoes: Intl.DateTimeFormatOptions) =>
+  Number(new Intl.DateTimeFormat('en', { timeZone: 'America/Sao_Paulo', ...opcoes }).format(new Date()))
+const anoAtual = noBrasil({ year: 'numeric' })
+const mesAtual = noBrasil({ month: 'numeric' })
 if (!values.saida) throw new Error('--saida é obrigatório')
 const anos = values.anos
   ? values.anos.split(',').map(Number)
@@ -87,6 +94,11 @@ async function main() {
     const resumo =
       `${ano} (legislaturas ${snapshot.legislaturas?.join(' e ')}): ${snapshot.deputadosAnalisados}/${snapshot.deputadosTotal} ` +
       `deputados analisados, ${snapshot.deputadosComDespesa} com despesa, em ${segundos}s`
+    if (aindaSemDados(snapshot, { anoAtual, mesAtual, existeAnterior })) {
+      // `::warning::` vira anotação no run do GitHub Actions, sem marcá-lo como falho
+      console.log(`::warning::SEM DADOS AINDA ${resumo}; ano não publicado`)
+      continue
+    }
     try {
       validarSnapshot(snapshot, anoAtual)
       const publicar = decidirPublicacao(snapshot, existeAnterior)

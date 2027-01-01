@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mapearComConcorrencia } from './concorrencia'
 import { comRepeticao, deveRepetir, ErroHttp, esperaExponencial, ESPERA_MAXIMA_MS, lerRetryAfter } from './repeticao'
 import {
+  aindaSemDados,
   anosDoGrupo,
   decidirPublicacao,
   gerarRankingAno,
@@ -234,6 +235,45 @@ describe('gerarRankingAno / travas / decidirPublicacao', () => {
       const s = await gerarRankingAno(2021, { buscarJson: vazia, agora })
       expect(s.completo).toBe(true)
       expect(() => validarSnapshot(s, 2026)).toThrow(RankingInvalidoError)
+    })
+  })
+
+  describe('virada do ano (aindaSemDados)', () => {
+    const semDespesas =
+      (falhar = false): BuscarJson =>
+      async <T,>(url: string) => {
+        if (!/\/despesas/.test(url)) return { dados: [dep(1, 'Ana'), dep(2, 'Bruno')], links: [] } as T
+        if (falhar) throw new Error('falha de rede')
+        return { dados: [], links: [] } as T
+      }
+    const janeiro = { anoAtual: 2027, mesAtual: 1, existeAnterior: false }
+    const gerar = (ano: number, falhar = false) => gerarRankingAno(ano, { buscarJson: semDespesas(falhar), agora })
+
+    it('tolera o ano corrente sem despesas em janeiro e fevereiro', async () => {
+      const s = await gerar(2027)
+      expect(aindaSemDados(s, janeiro)).toBe(true)
+      expect(aindaSemDados(s, { ...janeiro, mesAtual: 2 })).toBe(true)
+    })
+
+    it('não tolera a partir de março, nem se já existir snapshot do ano', async () => {
+      const s = await gerar(2027)
+      expect(aindaSemDados(s, { ...janeiro, mesAtual: 3 })).toBe(false)
+      expect(aindaSemDados(s, { ...janeiro, existeAnterior: true })).toBe(false)
+    })
+
+    it('não tolera ano encerrado', async () => {
+      expect(aindaSemDados(await gerar(2026), janeiro)).toBe(false)
+    })
+
+    it('não tolera quando as buscas falharam ou a lista de deputados veio vazia', async () => {
+      expect(aindaSemDados(await gerar(2027, true), janeiro)).toBe(false)
+      const s = await gerar(2027)
+      expect(aindaSemDados({ ...s, deputadosTotal: 0 }, janeiro)).toBe(false)
+    })
+
+    it('não se aplica quando já há alguma despesa', async () => {
+      const s = await gerarRankingAno(2025, { buscarJson: apiFalsa(), agora })
+      expect(aindaSemDados(s, { ...janeiro, anoAtual: 2025 })).toBe(false)
     })
   })
 
